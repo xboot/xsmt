@@ -6,7 +6,6 @@ import {
   FileSpreadsheet,
   Cpu,
   Layers2,
-  CircleSlash,
   Boxes,
   Scan,
   Tags,
@@ -22,7 +21,7 @@ import {
   X,
 } from 'lucide';
 import { zipSync, strToU8 } from 'fflate';
-import { parse, inspectCoordinates, placements, materials, split, csv, cplCsv } from './data.js';
+import { parse, inspectCoordinates, placements, materials, split, csv } from './data.js';
 import { ncHistory, ncSummary } from './nc.js';
 import { nextSort, sortedGroups } from './sort.js';
 import { demo } from './demo.js';
@@ -35,7 +34,6 @@ createIcons({
     FileSpreadsheet,
     Cpu,
     Layers2,
-    CircleSlash,
     Boxes,
     Scan,
     Tags,
@@ -61,8 +59,7 @@ let rows,
   name,
   side = '',
   bom = false,
-  selected = [],
-  isDemo;
+  selected = [];
 const sorts = { points: null, bom: null };
 const pointColumns = [
   ['nc', 'NC'], ['ref', '位号'], ['value', '参数'], ['pkg', '封装'], ['x', 'X (mm)'],
@@ -268,7 +265,6 @@ function load(data, file, sample = false) {
   originalNC = rows.map(row => row.nc);
   sorts.points = sorts.bom = null;
   name = file;
-  isDemo = sample;
   set('filename', file);
   $('#filename').title = file;
   const extension = file.match(/\.(csv|tsv|pos|txt|mnt|mnb)$/i)?.[1].toUpperCase();
@@ -464,32 +460,44 @@ $('#export').onclick = () => {
   const nonSmd = active.filter(r => r.smd === false).length;
   modal(
     '分割导出',
-    `<p>${isDemo ? '示例文件 · ' : ''}将导出 ${active.length} 个贴片点，已排除 ${matched.length - active.length} 个 NC 器件。</p>
-  ${rows[0].cpl ? `<label>坐标格式<select id="format"><option value="cpl">嘉立创 CPL 原始 15 列</option><option value="csv">通用 CSV（毫米）</option></select></label>
-  ${nonSmd ? `<p>包含 ${nonSmd} 个手动取消 NC 的非贴片器件，原始 CPL 保留 SMD=No 标记。</p>` : ''}` : ''}
-  <label>分割方式<select id="mode"><option value="layer">按顶层 / 底层</option><option value="material">按物料种数（料站）</option><option value="count">按贴片点数</option><option value="all">合并为单个文件</option></select></label>
-  <label id="batch">每份上限<input type="number" id="limit" min="1" value="30"></label>
-  <p id="result"></p><p>保留原角度及坐标方向。底层未镜像，上机前请核对机型格式和原点。</p>
-  <button id="write" class="primary">导出</button>`,
+    `<p>贴片点 ${active.length} 个 · 已排除不贴装器件 ${matched.length - active.length} 个<br>坐标单位 mm · 角度不变 · 底层不镜像</p>
+  ${nonSmd ? `<p>含 ${nonSmd} 个手动启用的非贴片器件。</p>` : ''}
+  <fieldset id="mode">
+    <legend>导出方式</legend>
+    <div><label><input type="radio" name="mode" value="all"><span>单文件导出<small>顶层、底层合并为一份。</small></span></label></div>
+    <div><label><input type="radio" name="mode" value="layer" checked><span>按层导出<small>顶层、底层各一份，跳过空层。</small></span></label></div>
+    <div>
+      <label><input type="radio" name="mode" value="material"><span>按层分批导出<small>各层独立分批，同层同种物料不拆分。</small></span></label>
+      <label id="batch" hidden>每批物料上限<span><input type="number" id="limit" min="1" value="30" required>种</span></label>
+    </div>
+  </fieldset>
+  <p id="result" role="status"></p>
+  <div class="export-actions">
+    <button id="cancel" class="outline">取消</button>
+    <button id="write" class="primary">导出</button>
+  </div>`,
   );
+  $('#cancel').onclick = () => dialog.close();
   function preview() {
-    const mode = $('#mode').value;
-    $('#batch').hidden = ['layer', 'all'].includes(mode);
+    const mode = $('#mode input:checked').value;
+    $('#batch').hidden = mode !== 'material';
     try {
       const parts = split(active, mode, Number($('#limit').value));
-      set(
-        'result',
-        '将生成 ' +
-          parts.length +
-          ' 个 CSV 文件' +
-          (parts.length > 1 ? '，打包为 ZIP' : ''),
-      );
+      const counts = { Top: 0, Bottom: 0 };
+      const names = parts.map(([row]) => {
+        if (mode === 'all') return stem() + '_all.csv';
+        const n = ++counts[row.layer];
+        const suffix = mode === 'material' ? '_' + String(n).padStart(2, '0') : '';
+        return stem() + '_' + row.layer + suffix + '.csv';
+      });
+      const breakdown = [
+        counts.Top && `顶层 ${counts.Top} 份`,
+        counts.Bottom && `底层 ${counts.Bottom} 份`,
+      ].filter(Boolean).join('、');
+      set('result', breakdown ? `预计导出 ${breakdown}` : '预计导出 1 份');
       $('#write').disabled = false;
       $('#write').onclick = () => {
-        const files = parts.map((g, i) => [
-          stem() + '_' + (mode === 'layer' ? g[0].layer : i + 1) + '.csv',
-          $('#format')?.value === 'cpl' ? cplCsv(g) : csv(g),
-        ]);
+        const files = parts.map((group, i) => [names[i], csv(group)]);
         if (files.length === 1) download(...files[0]);
         else
           download(
@@ -503,7 +511,7 @@ $('#export').onclick = () => {
       $('#write').disabled = true;
     }
   }
-  $('#mode').onchange = $('#limit').oninput = preview;
+  $('#mode').oninput = preview;
   preview();
 };
 load(demo(), 'STM32_Core_V1.0.csv', true);

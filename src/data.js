@@ -185,16 +185,19 @@ export function materials(rows) {
   return [...groups.values()];
 }
 export function split(rows, mode, limit) {
-  if (mode === 'layer')
-    return ['Top', 'Bottom']
-      .map((l) => rows.filter((r) => r.layer === l))
-      .filter((g) => g.length);
-  if (mode === 'all') return [rows];
-  if (!Number.isSafeInteger(limit) || limit < 1) throw Error('请输入正整数');
-  const items = mode === 'material' ? materials(rows) : rows;
+  if (mode === 'all') return rows.length ? [rows] : [];
+  const layers = ['Top', 'Bottom']
+    .map(layer => rows.filter(r => r.layer === layer))
+    .filter(group => group.length);
+  if (mode === 'layer') return layers;
+  if (mode !== 'material') throw Error('未知导出方式');
+  if (!Number.isSafeInteger(limit) || limit < 1) throw Error('每批物料上限须为正整数');
   const batches = [];
-  for (let i = 0; i < items.length; i += limit)
-    batches.push(items.slice(i, i + limit).flat());
+  for (const layer of layers) {
+    const groups = materials(layer);
+    for (let i = 0; i < groups.length; i += limit)
+      batches.push(groups.slice(i, i + limit).flat());
+  }
   return batches;
 }
 export function csv(rows, bom = false) {

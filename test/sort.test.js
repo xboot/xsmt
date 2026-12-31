@@ -20,11 +20,11 @@ test('numeric sort uses raw coordinates, preserves ties and export order', () =>
   const rows = demo().slice(0, 5);
   rows.forEach((r, i) => { r.x = [10, -2, -12, 2, -2][i]; });
   const original = csv(rows);
-  const batches = split(rows, 'count', 2).map(g => csv(g));
+  const batches = split(rows, 'material', 2).map(g => csv(g));
   const sorted = sortedGroups(rows.map(r => [r]), nextSort(null, 'x'));
   assert.deepEqual(sorted.map(([r]) => r.ref), ['U3', 'U2', 'U5', 'U4', 'U1']);
   assert.equal(csv(rows), original);
-  assert.deepEqual(split(rows, 'count', 2).map(g => csv(g)), batches);
+  assert.deepEqual(split(rows, 'material', 2).map(g => csv(g)), batches);
 });
 
 test('BOM quantities and side pairs use numeric ordering', () => {

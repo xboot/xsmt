@@ -41,24 +41,23 @@ test('reject unknown layers, bad numbers and duplicate references', () => {
   ])
     assert.throws(() => parse(h + s));
 });
-test('split without losses or repeated materials', () => {
-  const rows = demo().filter((r) => !r.nc);
-  for (const mode of ['layer', 'count', 'material']) {
-    const batches = split(rows, mode, 4);
-    assert.equal(new Set(batches.flat()).size, rows.length);
-    assert.equal(batches.flat().length, rows.length);
-    if (mode === 'material') {
-      assert.equal(
-        batches.reduce((s, b) => s + materials(b).length, 0),
-        materials(rows).length,
-      );
-      assert.ok(batches.every((b) => materials(b).length <= 4));
-    }
-    if (mode === 'layer')
-      assert.ok(batches.every((b) => b.every((r) => r.layer === b[0].layer)));
-    if (mode === 'count') assert.ok(batches.every((b) => b.length <= 4));
-  }
-  assert.throws(() => split(rows, 'count', 0));
+test('split by layer before applying independent material limits', () => {
+  const rows = parse([
+    'Ref,Value,X,Y,Rot,Side',
+    'R1,A,1,2,0,B',
+    'R2,A,1,2,0,T',
+    'R3,B,1,2,0,T',
+    'R4,C,1,2,0,T',
+    'R5,A,1,2,0,T',
+    'R6,D,1,2,0,B',
+  ].join('\n'));
+  const refs = (mode, limit) => split(rows, mode, limit).map(g => g.map(r => r.ref));
+  assert.deepEqual(refs('all'), [['R1', 'R2', 'R3', 'R4', 'R5', 'R6']]);
+  assert.deepEqual(refs('layer'), [['R2', 'R3', 'R4', 'R5'], ['R1', 'R6']]);
+  assert.deepEqual(refs('material', 2), [['R2', 'R5', 'R3'], ['R4'], ['R1', 'R6']]);
+  assert.deepEqual(split(rows.slice(0, 1), 'material', 30), [[rows[0]]]);
+  for (const limit of [0, -1, 1.5, NaN]) assert.throws(() => refs('material', limit), /正整数/);
+  assert.throws(() => refs('count', 2), /未知导出方式/);
 });
 test('export respects manual NC edits and reimport detects value markers again', () => {
   const rows = parse(
@@ -156,7 +155,7 @@ test('manual NC choices control placement lists, BOM and all split modes', () =>
   assert.deepEqual(parse(csv(active)).map(r => r.ref), ['R2', 'R4']);
   assert.equal(materials(active).length, 2);
   assert.doesNotMatch(csv(active, true), /R1|R3/);
-  for (const mode of ['layer', 'count', 'material', 'all']) {
+  for (const mode of ['layer', 'material', 'all']) {
     assert.deepEqual(split(active, mode, 1).flat(), active);
   }
   rows.forEach(r => { r.nc = true; });

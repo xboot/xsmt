@@ -40,7 +40,7 @@
             </div>
           </div>
         </div>
-        <div class="metric">
+        <div class="metric total">
           <i data-lucide="cpu"></i>器件总数<b id="total"></b>
         </div>
         <div class="metric top">
@@ -50,9 +50,14 @@
           <i data-lucide="layers-2"></i>底层<b id="bottoms"></b>
         </div>
         <div class="metric nc">
-          <i data-lucide="circle-slash"></i>NC 器件<b id="ncs"></b>
+          <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24"
+            fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="2" y="4" width="20" height="16" rx="2.5" />
+            <path d="M2 12L10 4M3 19L18 4M10 20L22 8M18 20L22 16" />
+          </svg>
+          不贴装<b id="ncs"></b>
         </div>
-        <div class="metric" title="待贴片物料种类 / 全部物料种类">
+        <div class="metric materials" title="待贴片物料种类 / 全部物料种类">
           <i data-lucide="boxes"></i>物料种类
           <b id="mats"></b>
         </div>

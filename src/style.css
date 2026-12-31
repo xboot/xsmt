@@ -240,6 +240,18 @@ strong {
   font-size: 13px;
   color: var(--muted);
 }
+.metric.total {
+  --tone: var(--accent);
+}
+.metric.materials {
+  --tone: #c4a1ff;
+}
+body.day .metric.materials {
+  --tone: #7945bb;
+}
+.metric.nc {
+  --tone: var(--hatch);
+}
 .metric svg {
   color: var(--tone, var(--muted));
 }
@@ -439,6 +451,7 @@ td.bottom:before,
   height: 12px;
   margin-right: 5px;
 }
+body.day .metric.nc,
 body.day .legend {
   --hatch: #c9a900;
 }
@@ -633,11 +646,19 @@ dialog::backdrop {
   padding: 20px;
   line-height: 1.7;
 }
-.import-actions {
+.import-actions,
+.export-actions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
+}
+.export-actions {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.export-actions button {
+  min-width: 88px;
 }
 dialog label {
   justify-content: space-between;
@@ -652,6 +673,62 @@ dialog p {
   font-size: 13px;
   color: var(--muted);
   margin: 0 0 14px;
+}
+#mode {
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+#mode legend {
+  padding: 0;
+  font-weight: 600;
+}
+#mode > div {
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+#mode label:not(#batch) {
+  justify-content: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+#mode > div:has(:checked) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+#mode input[type="radio"] {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent);
+}
+#mode small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+#batch {
+  margin: 0 12px 10px 38px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+#batch span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+#limit {
+  width: 78px;
+  height: 32px;
+  color: var(--fg);
+  text-align: center;
 }
 #error:not(:empty) {
   color: #ed805c;
