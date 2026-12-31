@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parse, split, materials, csv, cplCsv } from '../src/data.js';
+import { parse, split, placements, materials, csv, cplCsv } from '../src/data.js';
 import { demo } from '../src/demo.js';
 
 test('demo roundtrip including bottom, angles and NC', () => {
@@ -70,7 +70,7 @@ test('NC flag and explicit review survive reimport', () => {
   assert.deepEqual(parse(csv(rows)), rows);
 });
 
-test('JLC CPL uses centers, separates SMD from NC, keeps device and all columns', () => {
+test('JLC CPL uses centers, initializes NC from SMD, keeps device and all columns', () => {
   const header = 'Designator,Device,Footprint,Mid X,Mid Y,Ref X,Ref Y,Pad X,Pad Y,Pins,Layer,Rotation,SMD,Comment,Name';
   const raw = [
     header,
@@ -80,13 +80,35 @@ test('JLC CPL uses centers, separates SMD from NC, keeps device and all columns'
     'C1,TYPE-C,C0603,0mm,4mm,3mm,4mm,5mm,6mm,2,T,90,Yes,1uF,NC',
   ].join('\r\n');
   const rows = parse(raw);
-  const mounted = rows.filter(r => r.smd && !r.nc);
+  const mounted = placements(rows);
   assert.equal(mounted.length, 2);
   assert.equal(materials(mounted).length, 2);
-  assert.equal(rows[2].nc, false);
+  assert.equal(rows[2].nc, true);
   assert.equal(rows[2].smd, false);
   assert.equal(rows[3].nc, true);
   assert.deepEqual([rows[0].x, rows[0].y, rows[0].angle, rows[0].layer], [1, -2, 270, 'Bottom']);
   assert.deepEqual(parse(cplCsv(mounted)), mounted);
   assert.throws(() => parse(raw.replace('Yes', 'Unknown')), /SMD/);
+});
+
+test('manual NC choices control placement lists, BOM and all split modes', () => {
+  const rows = parse([
+    'Ref,X,Y,Rot,Side,SMD,是否贴片,Value',
+    'R1,1,2,0,T,Yes,是,1k',
+    'R2,2,3,0,T,No,是,2k',
+    'R3,3,4,0,B,Yes,否,3k',
+    'R4,4,5,0,B,Yes,是,4k',
+  ].join('\n'));
+  assert.deepEqual(rows.map(r => r.nc), [false, true, true, false]);
+  rows[0].nc = true;
+  rows[1].nc = false;
+  const active = placements(rows);
+  assert.deepEqual(parse(csv(active)).map(r => r.ref), ['R2', 'R4']);
+  assert.equal(materials(active).length, 2);
+  assert.doesNotMatch(csv(active, true), /R1|R3/);
+  for (const mode of ['layer', 'count', 'material', 'all']) {
+    assert.deepEqual(split(active, mode, 1).flat(), active);
+  }
+  rows.forEach(r => { r.nc = true; });
+  assert.deepEqual(placements(rows), []);
 });

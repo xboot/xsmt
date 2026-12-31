@@ -59,7 +59,6 @@ footer,
 .filters,
 .segment,
 .search,
-.switch,
 .zoom,
 dialog label {
   display: flex;
@@ -417,36 +416,6 @@ dialog input {
   background: var(--line);
   color: var(--fg);
 }
-.switch {
-  white-space: nowrap;
-  gap: 8px;
-  cursor: pointer;
-}
-.switch input {
-  appearance: none;
-  cursor: pointer;
-  background: var(--line);
-  border-radius: 20px;
-  width: 31px;
-  height: 18px;
-  margin: 0;
-  padding: 3px;
-}
-.switch input:before {
-  content: '';
-  display: block;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--muted);
-}
-.switch input:checked {
-  background: var(--accent);
-}
-.switch input:checked:before {
-  transform: translateX(13px);
-  background: var(--panel);
-}
 .scroll {
   overflow: auto;
   min-height: 0;
@@ -486,17 +455,37 @@ th:first-child,
 td:first-child {
   padding-left: 18px;
 }
-td:first-child {
+td:first-child,
+.nc-cell + td {
   font-weight: bold;
 }
 td.top,
-td.bottom,
-td.nc {
+td.bottom {
   color: var(--tone);
   font: 12px system-ui;
 }
-.flagged:after {
-  content: ' NC';
+tbody tr.is-nc td {
+  color: var(--muted);
+  --tone: var(--muted);
+  background: color-mix(in srgb, var(--muted) 9%, transparent);
+}
+td.nc-cell {
+  text-align: center;
+  padding: 0;
+  width: 52px;
+  cursor: default;
+}
+td.nc-cell input {
+  vertical-align: middle;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--muted);
+  cursor: pointer;
+}
+thead th button[data-sort='nc'] {
+  padding: 0 6px;
+  justify-content: center;
 }
 tbody tr {
   cursor: pointer;
@@ -689,9 +678,6 @@ dialog p {
   .search {
     flex-basis: 100%;
   }
-  .switch {
-    margin-left: auto;
-  }
   th,
   td {
     padding: 0 9px;
@@ -703,17 +689,6 @@ dialog p {
     padding: 0 10px;
   }
 }
-td input[type='checkbox'] {
-  vertical-align: middle;
-  accent-color: var(--nc);
-  margin: 0 8px 0 0;
-  cursor: pointer;
-}
-
-.filters:has(#smdControl:not([hidden])) {
-  flex-wrap: wrap;
-}
-
 thead th,
 thead th:first-child {
   padding: 0;

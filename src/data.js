@@ -21,7 +21,8 @@ const aliases = {
   layer: 'layer|side|层|板层|层别|面|所在层',
   angle: 'rotation|rot|angle|rotate|角度|旋转|旋转角度',
   nc: 'nc|dnp|dni|不贴|不贴装',
-  mount: 'populate|mounted|mount|贴装|是否贴装',
+  mount: 'populate|mounted|mount|贴装|是否贴装|是否贴片|贴片',
+  smd: 'smd|是否smd',
   part: 'mpn|partnumber|manufacturerpartnumber|料号|物料编码|物料号|lcscpart#',
 };
 const clean = (s) =>
@@ -93,7 +94,7 @@ export function parse(text, fallbackUnit = 'mm', fallbackSide = '') {
       const get = (k) => r[c[k]]?.trim() || '';
       const cpl = isCpl ? indices.map(index => r[index]) : null;
       const field = key => cpl?.[cplHeader.indexOf(key)].trim() || '';
-      const smd = field('SMD');
+      const smd = get('smd');
       if (isCpl && !/^(yes|no)$/i.test(smd))
         throw Error('SMD 应为 Yes 或 No');
       const ref = get('ref'),
@@ -119,6 +120,7 @@ export function parse(text, fallbackUnit = 'mm', fallbackSide = '') {
           v,
         );
       const nc =
+        /^(0|false|no|n|否|非贴片|不贴片|插件|tht)$/i.test(smd) ||
         marker(get('nc')) ||
         marker(get('mount')) ||
         (!/^(0|false|no|n|否)$/i.test(get('nc')) &&
@@ -144,6 +146,11 @@ export function parse(text, fallbackUnit = 'mm', fallbackSide = '') {
   if (!rows.length) throw Error('没有器件记录');
   return rows;
 }
+// File flags initialize nc only at import. Manual changes take precedence thereafter.
+export function placements(rows) {
+  return rows.filter(r => !r.nc);
+}
+
 export function materials(rows) {
   const groups = new Map();
   for (const r of rows) {

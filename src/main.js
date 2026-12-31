@@ -23,7 +23,7 @@ import {
   X,
 } from 'lucide';
 import { zipSync, strToU8 } from 'fflate';
-import { parse, materials, split, csv, cplCsv } from './data.js';
+import { parse, placements, materials, split, csv, cplCsv } from './data.js';
 import { nextSort, sortedGroups } from './sort.js';
 import { demo } from './demo.js';
 import { boardView } from './board.js';
@@ -56,6 +56,7 @@ const $ = (s) => document.querySelector(s);
 const set = (id, v) => ($('#' + id).textContent = v);
 const dialog = $('dialog');
 let rows,
+  matched,
   visible,
   name,
   side = '',
@@ -64,7 +65,7 @@ let rows,
   isDemo;
 const sorts = { points: null, bom: null };
 const pointColumns = [
-  ['ref', '位号'], ['value', '参数'], ['pkg', '封装'], ['x', 'X (mm)'],
+  ['nc', 'NC'], ['ref', '位号'], ['value', '参数'], ['pkg', '封装'], ['x', 'X (mm)'],
   ['y', 'Y (mm)'], ['angle', '角度'], ['layer', '层'],
 ];
 const bomColumns = [
@@ -76,11 +77,10 @@ function renderHeader(sort) {
   const columns = bom ? bomColumns : pointColumns;
   $('thead').innerHTML = '<tr>' + columns.map(([key, title]) => {
     const direction = sort?.key === key ? sort.direction : 0;
-    const label = key === 'ref' && !$('#exclude').checked ? 'NC / 位号' : title;
     const action = !direction ? '升序' : direction === 1 ? '降序' : '恢复原顺序';
     const state = direction === 1 ? 'ascending' : 'descending';
     return `<th scope="col" ${direction ? 'aria-sort="' + state + '"' : ''}>
-      <button type="button" data-sort="${key}" title="${action}">${label}<span aria-hidden="true">${direction === 1 ? '↑' : direction === -1 ? '↓' : '↕'}</span></button>
+      <button type="button" data-sort="${key}" title="${action}">${title}<span aria-hidden="true">${direction === 1 ? '↑' : direction === -1 ? '↓' : '↕'}</span></button>
     </th>`;
   }).join('') + '</tr>';
 }
@@ -110,13 +110,12 @@ function choose({ group, tr }) {
 }
 function render() {
   const q = $('#query').value.trim().toLowerCase();
-  visible = rows.filter(
+  matched = rows.filter(
     (r) =>
       (!side || side === r.layer) &&
-      (!$('#smdOnly').checked || r.smd !== false) &&
-      (!$('#exclude').checked || !r.nc) &&
       [r.ref, r.value, r.pkg, r.part].some((s) => s.toLowerCase().includes(q)),
   );
+  visible = bom ? placements(matched) : matched;
   const sort = sorts[bom ? 'bom' : 'points'];
   const groups = sortedGroups(bom ? materials(visible) : visible.map((r) => [r]), sort);
   view.draw(visible, selected);
@@ -128,6 +127,30 @@ function render() {
       top = g.filter((x) => x.layer === 'Top').length;
     const tr = document.createElement('tr');
     if (selected.includes(r)) tr.className = 'picked';
+    if (!bom) {
+      tr.classList.toggle('is-nc', r.nc);
+      const cell = tr.insertCell();
+      cell.className = 'nc-cell';
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = r.nc;
+      box.title = '勾选后不参与贴片、物料统计和导出';
+      box.setAttribute('aria-label', r.ref + ' 不贴片');
+      cell.onclick = (event) => event.stopPropagation();
+      box.onchange = () => {
+        r.nc = box.checked;
+        updateTotals();
+        if (sort?.key === 'nc') {
+          render();
+          rowByPart.get(r).tr.querySelector('input').focus({ preventScroll: true });
+        } else {
+          tr.classList.toggle('is-nc', r.nc);
+          view.draw(visible, selected);
+          updateSelectionTotals();
+        }
+      };
+      cell.append(box);
+    }
     const values = bom
       ? [
           r.value,
@@ -151,20 +174,6 @@ function render() {
       cell.textContent = v === '' ? '—' : v;
       cell.title = cell.textContent;
       if (!bom && i === 6) cell.className = r.layer.toLowerCase();
-      if (!bom && !i && r.nc) cell.className = 'nc flagged';
-      if (!bom && !i && !$('#exclude').checked) {
-        const box = document.createElement('input');
-        box.type = 'checkbox';
-        box.checked = r.nc;
-        box.title = '勾选标记为 NC，取消勾选恢复贴装';
-        box.onclick = (e) => e.stopPropagation();
-        box.onchange = () => {
-          r.nc = box.checked;
-          updateTotals();
-          render();
-        };
-        cell.prepend(box);
-      }
     });
     const entry = { group: g, tr };
     for (const part of g) rowByPart.set(part, entry);
@@ -178,19 +187,19 @@ function render() {
     fragment.append(tr);
   }
   $('tbody').replaceChildren(fragment);
-  if (!groups.length)
-    $('tbody').innerHTML = '<tr><td colspan="7">没有匹配的器件</td></tr>';
-  set('count', '共 ' + groups.length + (bom ? ' 种物料' : ' 个器件'));
-  set(
-    'state',
-    '当前 ' +
-      visible.length +
-      ' 个贴片点 · ' +
-      materials(visible).length +
-      ' 种物料' +
-      (visible.some((r) => r.nc) ? ' · 含 NC' : ''),
-  );
-  $('#save').disabled = $('#export').disabled = !groups.length;
+  if (!groups.length) {
+    const message = bom ? '当前筛选下没有待贴物料' : '没有匹配的器件';
+    $('tbody').innerHTML = `<tr><td colspan="${bom ? 6 : 8}">${message}</td></tr>`;
+  }
+  updateSelectionTotals();
+}
+function updateSelectionTotals() {
+  const active = placements(matched);
+  const kinds = materials(active).length;
+  const skipped = matched.length - active.length;
+  set('count', bom ? `共 ${kinds} 种物料` : `共 ${visible.length} 个器件 · NC ${skipped} 个`);
+  set('state', `当前 ${active.length} 个贴片点 · ${kinds} 种物料`);
+  $('#save').disabled = $('#export').disabled = !active.length;
 }
 function reset() {
   selected = [];
@@ -219,9 +228,6 @@ function load(data, file, sample = false) {
   side = '';
   bom = false;
   $('#query').value = '';
-  $('#exclude').checked = true;
-  $('#smdControl').hidden = !rows[0].cpl;
-  $('#smdOnly').checked = !!rows[0].cpl;
   view.load(rows, sample);
   reset();
 }
@@ -231,13 +237,13 @@ function updateTotals() {
   set('tops', top);
   set('bottoms', rows.length - top);
   set('ncs', rows.filter((r) => r.nc).length);
-  set('mats', materials(rows.filter((r) => !r.nc)).length);
+  set('mats', materials(placements(rows)).length);
 }
 function filterChanged() {
   view.fit();
   reset();
 }
-$('#query').oninput = $('#exclude').onchange = $('#smdOnly').onchange = filterChanged;
+$('#query').oninput = filterChanged;
 document.querySelectorAll('[data-side]').forEach(
   (b) =>
     (b.onclick = () => {
@@ -291,10 +297,10 @@ $('#help').onclick = () => {
   modal(
     '使用帮助',
     `<p>导入或拖入 CSV、TXT、POS、TSV 坐标文件。支持逗号、制表符、分号和空白分隔。可下载示例查看列格式。</p>
-<p>顶部顶层和底层均含 NC，物料种类排除 NC。按料号、参数和封装组合统计。NC、DNP、DNI 等标识由参数、封装、料号及贴装标记识别，请复核。关闭过滤后可在坐标列表勾选 NC，修改只在本次会话生效。</p>
+<p>顶部顶层和底层均含 NC，物料种类排除 NC。按料号、参数和封装组合统计。导入时自动勾选非贴片和标记为不贴装的器件。坐标列表左侧勾选 NC 后整行变灰，不参与贴片、物料统计或导出。取消勾选即可恢复。修改只在本次会话生效。</p>
 <p>点击坐标行或物料行时，若所选器件都在预览范围内，只高亮显示；若有器件超出边界，则居中显示选区，保留当前缩放比例。点击图中器件定位表格行。滚轮缩放，拖动平移，点击「适应窗口」返回全板。优先按封装标注和常用规格估算外形，尺寸未知时显示圆点。悬停查看尺寸。引脚和板框仅为示意，底层与顶层共用坐标系。</p>
 <p>点击表头可依次切换升序、降序和原顺序。排序仅用于查看，不影响下载或分批顺序。</p>
-<p>表格下载和分割导出均使用所有符合筛选条件的记录，包含搜索条件。上机前请核对设备列格式、原点、方向、角度和底层镜像约定。</p><button class="outline" id="sample">下载示例 CSV</button>`,
+<p>表格下载和分割导出均使用符合筛选条件且未勾选 NC 的记录，包含搜索条件。上机前请核对设备列格式、原点、方向、角度和底层镜像约定。</p><button class="outline" id="sample">下载示例 CSV</button>`,
   );
   $('#sample').onclick = () => download('XSMT-demo.csv', csv(demo()));
 };
@@ -356,13 +362,15 @@ function download(filename, data) {
 const stem = () =>
   name.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N}_.-]/gu, '_') || 'xsmt';
 $('#save').onclick = () =>
-  download(stem() + (bom ? '_BOM' : '_filtered') + '.csv', csv(visible, bom));
+  download(stem() + (bom ? '_BOM' : '_filtered') + '.csv', csv(placements(matched), bom));
 $('#export').onclick = () => {
+  const active = placements(matched);
+  const nonSmd = active.filter(r => r.smd === false).length;
   modal(
     '分割导出',
-    `<p>${isDemo ? '示例文件 · ' : ''}当前筛选结果共 ${visible.length} 个器件，含 NC ${visible.filter((r) => r.nc).length} 个。</p>
+    `<p>${isDemo ? '示例文件 · ' : ''}将导出 ${active.length} 个贴片点，已排除 ${matched.length - active.length} 个 NC 器件。</p>
   ${rows[0].cpl ? `<label>坐标格式<select id="format"><option value="cpl">嘉立创 CPL 原始 15 列</option><option value="csv">通用 CSV（毫米）</option></select></label>
-  <p>含非贴片器件 ${visible.filter(r => !r.smd).length} 个。原始 CPL 保留原单位和字段，不记录手动 NC 标记，请先过滤不贴装器件。</p>` : ''}
+  ${nonSmd ? `<p>包含 ${nonSmd} 个手动取消 NC 的非贴片器件，原始 CPL 保留 SMD=No 标记。</p>` : ''}` : ''}
   <label>分割方式<select id="mode"><option value="layer">按顶层 / 底层</option><option value="material">按物料种数（料站）</option><option value="count">按贴片点数</option><option value="all">合并为单个文件</option></select></label>
   <label id="batch">每份上限<input type="number" id="limit" min="1" value="30"></label>
   <p id="result"></p><p>保留原角度及坐标方向。底层未镜像，上机前请核对机型格式和原点。</p>
@@ -372,7 +380,7 @@ $('#export').onclick = () => {
     const mode = $('#mode').value;
     $('#batch').hidden = ['layer', 'all'].includes(mode);
     try {
-      const parts = split(visible, mode, Number($('#limit').value));
+      const parts = split(active, mode, Number($('#limit').value));
       set(
         'result',
         '将生成 ' +
