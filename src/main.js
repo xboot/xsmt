@@ -225,12 +225,12 @@ function load(data, file, sample = false) {
   isDemo = sample;
   set('filename', file);
   $('#filename').title = file;
-  set(
-    'meta',
-    (sample ? '示例文件' : rows[0].cpl ? '嘉立创 CPL' : '本地文件') +
-      '  ·  mm  ·  ' +
-      (rows[0].cpl ? '非贴片 ' + rows.filter(r => !r.smd).length : '坐标预览'),
-  );
+  const extension = file.match(/\.(csv|tsv|pos|txt|mnt|mnb)$/i)?.[1].toUpperCase();
+  $('#demo-tag').hidden = !sample;
+  let format = extension ? '通用 ' + extension : '通用坐标文件';
+  if (sample) format = 'CSV';
+  else if (rows[0].cpl) format = '嘉立创 CPL';
+  set('format-tag', format);
   updateTotals();
   side = '';
   bom = false;

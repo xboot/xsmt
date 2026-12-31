@@ -208,12 +208,26 @@ strong {
   white-space: nowrap;
   font-size: 15px;
 }
-small {
-  display: block;
+.file-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 5px;
+}
+.file-tags span {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--raised);
+  border: 1px solid var(--line);
   color: var(--muted);
-  margin-top: 6px;
-  font-size: 12px;
-  white-space: pre;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+#demo-tag {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 20%, transparent);
 }
 .metric {
   border-left: 1px solid var(--line);
