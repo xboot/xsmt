@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parse, split, placements, materials, csv, cplCsv } from '../src/data.js';
+import { parse, inspectCoordinates, split, placements, materials, csv, cplCsv } from '../src/data.js';
 import { demo } from '../src/demo.js';
 
 test('demo roundtrip including bottom, angles and NC', () => {
@@ -137,4 +137,21 @@ test('imported part numbers distinguish BOM entries without changing coordinate 
     '10k,0603,1,0,1,R4,B',
   ].join('\r\n'));
   assert.equal(csv(rows).trim().split('\r\n')[1], 'R2,10k,0603,1,2,0,Top,0');
+});
+
+test('import asks only about missing units and board side', () => {
+  const flags = (text) => {
+    const { needsUnit, needsSide } = inspectCoordinates(text);
+    return [needsUnit, needsSide];
+  };
+  assert.deepEqual(flags(csv(demo())), [false, false]);
+  assert.deepEqual(flags('Ref,X,Y,Rot,Side\nR1,1mm,2mil,0,T'), [false, false]);
+  assert.deepEqual(flags('Units: mm\nRef,X,Y,Rot\nR1,1,2,0'), [false, true]);
+  assert.deepEqual(flags('Ref,X,Y,Rot,Side\nR1,1mm,2,0,T'), [true, false]);
+  const raw = 'Ref,X,Y,Rot\nR1,100,2mm,90';
+  assert.deepEqual(flags(raw), [true, true]);
+  assert.throws(() => parse(raw), /板面/);
+  const [r] = parse(raw, 'mil', 'Bottom');
+  assert.deepEqual([r.x, r.y, r.layer], [2.54, 2, 'Bottom']);
+  assert.throws(() => inspectCoordinates('Ref,X,Y,Rot,Side\nR1,1,2,90,inner'), /板面/);
 });

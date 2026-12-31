@@ -20,7 +20,8 @@
       <div class="grow"></div>
       <button id="theme" title="切换主题"><i data-lucide="sun"></i></button>
       <span class="divider"></span>
-      <button id="import" class="outline">
+      <input id="file" type="file" accept=".csv,.tsv,.pos,.txt,.mnt,.mnb" hidden />
+      <button id="import" class="outline" title="选择坐标文件，或直接拖入页面">
         <i data-lucide="upload"></i>导入坐标
       </button>
       <button id="export" class="primary">
@@ -75,15 +76,19 @@
           <div id="stage" class="grid">
             <svg id="board" xmlns="http://www.w3.org/2000/svg"></svg>
             <div class="axis">
-              <svg viewBox="0 0 60 60">
+              <svg viewBox="0 0 64 64" aria-hidden="true">
                 <path
-                  d="M11 49V9m-4 6 4-6 4 6M11 49H50l-6-4m6 4-6 4"
+                  d="M10 54V16m-4 6 4-6 4 6M10 54H48l-6-4m6 4-6 4"
                   stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
                   fill="none"
                 />
-                <circle cx="11" cy="49" r="3" fill="currentColor" />
-                <text x="7" y="7">Y</text>
-                <text x="52" y="52">X</text>
+                <circle cx="10" cy="54" r="3" fill="currentColor" />
+                <g text-anchor="middle" dominant-baseline="central">
+                  <text x="10" y="7">Y</text>
+                  <text x="57" y="54">X</text>
+                </g>
               </svg>
             </div>
             <div class="zoom">

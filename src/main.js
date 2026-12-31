@@ -22,7 +22,7 @@ import {
   X,
 } from 'lucide';
 import { zipSync, strToU8 } from 'fflate';
-import { parse, placements, materials, split, csv, cplCsv } from './data.js';
+import { parse, inspectCoordinates, placements, materials, split, csv, cplCsv } from './data.js';
 import { nextSort, sortedGroups } from './sort.js';
 import { demo } from './demo.js';
 import { boardView } from './board.js';
@@ -54,6 +54,7 @@ const $ = (s) => document.querySelector(s);
 const set = (id, v) => ($('#' + id).textContent = v);
 const dialog = $('dialog');
 let rows,
+  originalNC,
   matched,
   visible,
   name,
@@ -221,6 +222,7 @@ function reset() {
 }
 function load(data, file, sample = false) {
   rows = data;
+  originalNC = rows.map(row => row.nc);
   sorts.points = sorts.bom = null;
   name = file;
   isDemo = sample;
@@ -302,48 +304,85 @@ function modal(title, html) {
   dialog.showModal();
 }
 $('#close').onclick = () => dialog.close();
-function openFile(file) {
-  modal(
-    '导入坐标',
-    `<label class="drop"><input id="file" type="file" accept=".csv,.tsv,.pos,.txt,.mnt,.mnb"><strong id="chosen">点击选择或拖入坐标文件</strong>CSV / TSV / POS / TXT</label>
-  <label>无单位时使用<select id="unit"><option>mm</option><option>mil</option></select></label>
-  <label>缺少板面列时<select id="side"><option value="">提示错误</option><option value="Top">顶层</option><option value="Bottom">底层</option></select></label>
-  <p>必填列为位号、X、Y 和角度。自动识别 UTF-8 或 GB18030。导入成功后替换当前数据。</p><div class="import-actions"><button id="sample">下载示例 CSV</button><button class="primary" id="read">确认导入</button></div>`,
-  );
-  $('#sample').onclick = () => download('XSMT-demo.csv', csv(demo()));
-  if (file) set('chosen', file.name);
-  $('#file').onchange = (e) => {
-    file = e.target.files[0];
-    set('chosen', file?.name || '请选择文件');
-  };
-  $('#read').onclick = async () => {
-    const button = $('#read');
-    try {
-      if (!file) throw Error('请先选择坐标文件');
-      button.disabled = true;
-      const bytes = await file.arrayBuffer();
-      if (!dialog.open || !button.isConnected) return;
-      let text;
-      try {
-        text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-      } catch {
-        text = new TextDecoder('gb18030').decode(bytes);
-      }
-      const data = parse(text, $('#unit').value, $('#side').value);
-      load(data, file.name);
-      dialog.close();
-    } catch (e) {
-      set('error', e.message);
-    } finally {
-      button.disabled = false;
-    }
-  };
+const picker = $('#file');
+let importId = 0;
+
+function pickFile() {
+  if (dialog.open) dialog.close();
+  picker.value = '';
+  picker.click();
 }
-$('#import').onclick = () => openFile();
-document.ondragover = (e) => e.preventDefault();
+
+function importError(message) {
+  modal('无法导入坐标', '<div class="import-actions"><button class="primary" id="retry">重新选择</button></div>');
+  const reason = document.createElement('p');
+  reason.textContent = message;
+  $('#content').prepend(reason);
+  $('#retry').onclick = pickFile;
+}
+
+async function openFile(file) {
+  const id = ++importId;
+  try {
+    const bytes = await file.arrayBuffer();
+    if (id !== importId) return;
+    let text;
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch {
+      text = new TextDecoder('gb18030').decode(bytes);
+    }
+    const result = inspectCoordinates(text);
+    const modified = rows.some((row, i) => row.nc !== originalNC[i]);
+    if (!result.needsUnit && !result.needsSide && !modified) {
+      load(result.rows, file.name);
+      return;
+    }
+
+    modal('导入坐标', `
+      <strong id="chosen"></strong>
+      ${result.needsUnit ? '<label>坐标单位<select id="unit"><option value="mm">mm</option><option value="mil">mil</option></select></label>' : ''}
+      ${result.needsSide ? '<label>贴片板面<select id="side"><option value="">请选择</option><option value="Top">顶层</option><option value="Bottom">底层</option></select></label>' : ''}
+      ${modified ? '<p>导入将替换当前数据，手动修改的 NC 标记会丢失。</p>' : ''}
+      <div class="import-actions"><button id="cancel">取消</button><button class="primary" id="read">确认导入</button></div>`);
+    set('chosen', file.name);
+    $('#cancel').onclick = () => dialog.close();
+    $('#read').onclick = () => {
+      try {
+        const data = parse(text, $('#unit')?.value, $('#side')?.value);
+        load(data, file.name);
+        dialog.close();
+      } catch (e) {
+        set('error', e.message);
+      }
+    };
+  } catch (e) {
+    if (id === importId) importError(e.message);
+  }
+}
+
+$('#import').onclick = pickFile;
+picker.onchange = () => {
+  if (picker.files.length) return openFile(picker.files[0]);
+};
+document.ondragover = (e) => {
+  e.preventDefault();
+  if (!dialog.open && e.dataTransfer.types.includes('Files'))
+    document.body.classList.add('dragging');
+};
+document.ondragleave = (e) => {
+  if (!e.relatedTarget) document.body.classList.remove('dragging');
+};
 document.ondrop = (e) => {
   e.preventDefault();
-  if (e.dataTransfer.files.length) openFile(e.dataTransfer.files[0]);
+  document.body.classList.remove('dragging');
+  const files = e.dataTransfer.files;
+  if (dialog.open || !files.length) return;
+  if (files.length > 1) {
+    importId++;
+    return importError('请每次导入一个坐标文件。');
+  }
+  return openFile(files[0]);
 };
 function download(filename, data) {
   const a = document.createElement('a');

@@ -57,6 +57,12 @@ function number(s, defaultUnit, angle = false) {
   return Number(n.toFixed(9));
 }
 export function parse(text, fallbackUnit = 'mm', fallbackSide = '') {
+  const result = inspectCoordinates(text, fallbackUnit, fallbackSide);
+  if (result.needsSide) throw Error('缺少板面列，请选择顶层或底层');
+  return result.rows;
+}
+
+export function inspectCoordinates(text, fallbackUnit = 'mm', fallbackSide = '') {
   const lines = text.replace(/^\uFEFF/, '').split(/\r\n?|\n/);
   const start = lines.findIndex(
     (l) => /(designator|ref|位号)/i.test(l) && /x/i.test(l) && /y/i.test(l),
@@ -84,7 +90,9 @@ export function parse(text, fallbackUnit = 'mm', fallbackSide = '') {
       .slice(0, start)
       .filter((l) => /units?|单位/i.test(l))
       .map(unit)
-      .find(Boolean) || fallbackUnit;
+      .find(Boolean);
+  const needsSide = c.layer < 0 && !fallbackSide;
+  let needsUnit = false;
   const rows = [],
     seen = new Set();
   for (const [i, r] of records.entries()) {
@@ -113,8 +121,13 @@ export function parse(text, fallbackUnit = 'mm', fallbackSide = '') {
         : /^(bottom(layer)?|bot|b|back|bcu|底层?|反面)$/i.test(l)
           ? 'Bottom'
           : '';
-      if (!layer) throw Error('无法识别板面「' + l + '」');
-      const axis = (k) => number(get(k), unit(header[c[k]]) || units);
+      if (!layer && !needsSide) throw Error('无法识别板面「' + l + '」');
+      const axis = (k) => {
+        const value = get(k);
+        const declared = unit(header[c[k]]) || units;
+        if (!declared && !/[a-z]$/i.test(value)) needsUnit = true;
+        return number(value, declared || fallbackUnit);
+      };
       const marker = (v) =>
         /(^|[^a-z0-9])(nc|dnp|dni|dnf|nm|no fit|do not populate)(?![a-z0-9])|不贴|不装|未装/i.test(
           v,
@@ -144,7 +157,7 @@ export function parse(text, fallbackUnit = 'mm', fallbackSide = '') {
     }
   }
   if (!rows.length) throw Error('没有器件记录');
-  return rows;
+  return { rows, needsSide, needsUnit };
 }
 // File flags initialize nc only at import. Manual changes take precedence thereafter.
 export function placements(rows) {
