@@ -1,31 +1,87 @@
+import { footprintSize } from './footprint.js';
+
 const repeat = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
 const rect = (x, y, w, h, fill = 'currentColor', radius = 0.1) =>
   `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${radius}" fill="${fill}"/>`;
-function footprint(r) {
-  const quad = /qfp|qfn|bga/i.test(r.pkg),
-    ic = quad || /^(U|IC)/i.test(r.ref);
-  if (ic) {
-    const n = quad ? 16 : r.pkg.includes('16') ? 8 : 4;
-    const w = quad ? 14 : 6,
-      h = quad ? 14 : n * 1.05;
-    const pins = repeat(
-      quad ? 4 : 2,
-      (k) =>
-        `<g transform="rotate(${k * (quad ? 90 : 180)})">${repeat(n, (i) => rect(-w / 2 - 1.55, ((i + 0.2) * h) / n - h / 2, 1.65, (0.58 * h) / n))}</g>`,
-    );
+function footprint(size) {
+  const { length: w, width: h, span, pitch, ic, pins, quad, unknown, diode } = size;
+  if (unknown) return '<circle r=".5" fill="currentColor"/>';
+  if (!ic) {
+    const full = diode ? Math.max(w, span) : w;
     return (
-      pins +
-      rect(-w / 2, -h / 2, w, h, '#0a1a1c', 0.45) +
-      `<rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx=".35" fill="none" stroke="currentColor" stroke-width=".22"/><circle cx="${1 - w / 2}" cy="${1 - h / 2}" r=".37" fill="currentColor"/>`
+      rect(-full / 2, -h / 2, full, h) +
+      rect(-w * 0.26, -h / 2, w * 0.52, h, '#132d2d') +
+      rect(-w * 0.18, -h * 0.4, w * 0.36, h * 0.8, '#34534c')
     );
   }
-  const w = /^[LY]/.test(r.ref) ? 4 : 2.8,
-    h = w === 4 ? 2.8 : 1.34;
-  return (
-    rect(-w / 2, -h / 2, w, h) +
-    rect(-w * 0.23, -h * 0.54, w * 0.46, h * 1.08, '#132d2d') +
-    rect(-w * 0.17, -h * 0.41, w * 0.34, h * 0.82, '#34534c')
-  );
+  const sides = quad ? 4 : 2;
+  const leads = repeat(sides, (k) => {
+    const along = quad && k % 2 ? h : w;
+    const across = quad && k % 2 ? w : h;
+    const n = sides === 2 && pins === 4 ? (k ? 1 : 3) :
+      Math.floor(pins / sides) + Number(k < pins % sides);
+    if (!n || span <= across) return '';
+    const step = Math.min(pitch || along / n, along / Math.max(1, n - 0.45));
+    const thickness = n === 1 ? Math.min(along * 0.36, 1.3) :
+      Math.min(step * 0.52, along - step * (n - 1));
+    return `<g transform="rotate(${k * 360 / sides})">${repeat(n, (i) =>
+      rect((i - (n - 1) / 2) * step - thickness / 2, -span / 2,
+        thickness, (span - across) / 2 + 0.04, 'currentColor', 0.03)
+    )}</g>`;
+  });
+  const edge = Math.min(0.16, w / 12, h / 12);
+  return leads + rect(-w / 2, -h / 2, w, h, 'currentColor', edge) +
+    rect(-w / 2 + edge, -h / 2 + edge, w - 2 * edge, h - 2 * edge, '#0a1a1c', edge);
+}
+
+// Keep a spatial index of bodies and place external labels in available gaps.
+function labelLayout(rows, sizes) {
+  const cells = new Map();
+  function intersects(x, y, w, h, insert) {
+    for (let i = Math.floor((x - w) / 4); i <= (x + w) / 4; i++) {
+      for (let j = Math.floor((y - h) / 4); j <= (y + h) / 4; j++) {
+        const key = i + ',' + j;
+        const nearby = cells.get(key) || [];
+        if (insert) {
+          nearby.push({ x, y, w, h });
+          cells.set(key, nearby);
+        } else if (nearby.some(b => Math.abs(x - b.x) < w + b.w && Math.abs(y - b.y) < h + b.h)) return true;
+      }
+    }
+    return false;
+  }
+  for (const r of rows) {
+    const size = sizes.get(r);
+    intersects(r.x, -r.y, size.boxWidth / 2, size.boxHeight / 2, true);
+  }
+  return (r, size) => {
+    const w = Math.min(50, r.ref.length) * 0.24 + 0.06;
+    const gap = size.boxHeight / 2 + 0.54;
+    for (const dy of [-gap, gap]) {
+      if (!intersects(r.x, -r.y + dy, w, 0.4, false)) {
+        intersects(r.x, -r.y + dy, w, 0.4, true);
+        return dy + 0.26;
+      }
+    }
+    return null;
+  };
+}
+
+function component(r, i, active, size, placeLabel) {
+  const { length, width, rotation, boxWidth, boxHeight, unknown, ic } = size;
+  const ref = r.ref.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+  const dimensions = unknown ? '尺寸未知' : `本体约 ${length} × ${width} mm`;
+  const inside = ic && !unknown;
+  const font = inside ? Math.min(1.5, boxHeight * 0.53, Math.min(boxWidth, width) / (r.ref.length * 0.75)) : 0.76;
+  const labelY = inside ? font * 0.34 : placeLabel(r, size);
+  const label = labelY === null && !active ? '' :
+    `<text class="silk" text-anchor="middle" y="${labelY ?? -boxHeight / 2 - 0.24}" font-size="${font}">${ref}</text>`;
+  const selection = active ?
+    `<rect x="${-boxWidth / 2 - 0.24}" y="${-boxHeight / 2 - 0.24}" width="${boxWidth + 0.48}" height="${boxHeight + 0.48}" rx=".2" stroke="#fff" fill="none" stroke-width=".14"/>` : '';
+  return `<g data-index="${i}" class="${r.nc ? 'nc' : r.layer.toLowerCase()} ${active ? 'highlight' : ''}" transform="translate(${r.x} ${-r.y})"><title>${ref} · ${dimensions}</title>
+    <g transform="rotate(${-rotation})">${footprint(size)}</g>
+    ${label}
+    ${selection}</g>`;
 }
 function artwork() {
   const holes = repeat(
@@ -55,6 +111,7 @@ function artwork() {
   );
 }
 export function boardView(svg, select) {
+  const sizes = new WeakMap();
   let zoom = 1,
     dx = 0,
     dy = 0,
@@ -130,19 +187,23 @@ export function boardView(svg, select) {
   document.querySelector('#minus').onclick = () => magnify(0.8);
   document.querySelector('#fit').onclick = fit;
   function load(rows, demo) {
+    for (const r of rows) sizes.set(r, footprintSize(r.pkg, r.angle));
     extent = demo
       ? [0, -58, 80, 0]
       : rows.reduce(
-          ([a, b, c, d], r) => [
-            Math.min(a, r.x),
-            Math.min(b, -r.y),
-            Math.max(c, r.x),
-            Math.max(d, -r.y),
-          ],
+          ([a, b, c, d], r) => {
+            const { boxWidth, boxHeight } = sizes.get(r);
+            return [
+              Math.min(a, r.x - boxWidth / 2),
+              Math.min(b, -r.y - boxHeight / 2),
+              Math.max(c, r.x + boxWidth / 2),
+              Math.max(d, -r.y + boxHeight / 2),
+            ];
+          },
           [Infinity, Infinity, -Infinity, -Infinity],
         );
     const [x, y, X, Y] = extent,
-      m = demo ? 5 : 12;
+      m = demo ? 5 : 6;
     box = {
       cx: (x + X) / 2,
       cy: (y + Y) / 2,
@@ -154,21 +215,14 @@ export function boardView(svg, select) {
   }
   function draw(rows, selected) {
     parts = rows;
+    const placeLabel = labelLayout(rows, sizes);
     const [x, y, X, Y] = extent;
     svg.innerHTML =
       (box.demo
         ? '<g transform="translate(0 -58)">' + artwork() + '</g>'
-        : rect(x - 6, y - 6, X - x + 12, Y - y + 12, '#10332e', 1)) +
+        : rect(x - 3, y - 3, X - x + 6, Y - y + 6, '#10332e', 1)) +
       rows
-        .map((r, i) => {
-          const ic = /^(U|IC)/i.test(r.ref);
-          const active = selected.includes(r);
-          const ref = r.ref.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
-          return `<g data-index="${i}" class="${r.nc ? 'nc' : r.layer.toLowerCase()} ${active ? 'highlight' : ''}" transform="translate(${r.x} ${-r.y})"><title>${ref}</title>
-        <g transform="rotate(${-r.angle})">${footprint(r)}</g>
-        <text class="silk" text-anchor="middle" y="${ic ? 0.45 : r.angle % 180 === 0 ? -1.06 : -1.9}" font-size="${ic ? 1.55 : 1.05}">${ref}</text>
-        ${active ? '<circle r="' + (ic ? 6 : 2.35) + '" stroke="#fff" fill="none" stroke-width=".32"/>' : ''}</g>`;
-        })
+        .map((r, i) => component(r, i, selected.includes(r), sizes.get(r), placeLabel))
         .join('');
   }
   return { load, draw };
