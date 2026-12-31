@@ -707,3 +707,7 @@ td input[type='checkbox'] {
   margin: 0 8px 0 0;
   cursor: pointer;
 }
+
+.filters:has(#smdControl:not([hidden])) {
+  flex-wrap: wrap;
+}

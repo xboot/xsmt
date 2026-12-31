@@ -35,3 +35,9 @@ make build
 [打开 XSMT](https://xsmt.xboot.org/)
 
 推送到 `main` 后，GitHub Actions 自动执行检查、构建并将 `dist/` 发布至 GitHub Pages。也可以在登录 GitHub CLI 后运行 `make deploy` 手动触发。
+
+## 嘉立创 CPL
+
+自动识别包含 Designator、Device、Footprint、Mid X/Y、Ref X/Y、Pad X/Y、Pins、Layer、Rotation、SMD、Comment、Name 的 15 列文件。使用 Mid X/Y 作为贴片中心，T/B 对应顶层和底层。Device 用于区分物料，Comment 为空时使用 Name。
+
+默认开启「仅贴片」与「过滤 NC」。SMD 为 No 表示非贴片，独立于 NC。顶部数量统计覆盖完整文件，底部显示当前筛选结果。要保留原始 15 列，使用「分割导出」并选择「嘉立创 CPL」，只需一份时选「合并为单个文件」。原始格式没有独立 NC 列，手动修改 NC 后需先过滤再导出。表格下载仍使用通用 CSV 或 BOM。

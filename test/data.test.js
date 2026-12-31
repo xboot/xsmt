@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parse, split, materials, csv } from '../src/data.js';
+import { parse, split, materials, csv, cplCsv } from '../src/data.js';
 import { demo } from '../src/demo.js';
 
 test('demo roundtrip including bottom, angles and NC', () => {
@@ -68,4 +68,25 @@ test('NC flag and explicit review survive reimport', () => {
   rows[0].nc = false;
   rows[1].nc = true;
   assert.deepEqual(parse(csv(rows)), rows);
+});
+
+test('JLC CPL uses centers, separates SMD from NC, keeps device and all columns', () => {
+  const header = 'Designator,Device,Footprint,Mid X,Mid Y,Ref X,Ref Y,Pad X,Pad Y,Pins,Layer,Rotation,SMD,Comment,Name';
+  const raw = [
+    header,
+    'R1,TYPE-A,R0603,1mm,-2mm,3mm,4mm,5mm,6mm,2,B,270,Yes,1kΩ,1kΩ',
+    'R2,TYPE-B,R0603,2mm,0mm,3mm,4mm,5mm,6mm,2,B,0,Yes,1kΩ,1kΩ',
+    'J1,HEADER,TH,3mm,4mm,3mm,4mm,5mm,6mm,2,T,90,No,Header,Header',
+    'C1,TYPE-C,C0603,0mm,4mm,3mm,4mm,5mm,6mm,2,T,90,Yes,1uF,NC',
+  ].join('\r\n');
+  const rows = parse(raw);
+  const mounted = rows.filter(r => r.smd && !r.nc);
+  assert.equal(mounted.length, 2);
+  assert.equal(materials(mounted).length, 2);
+  assert.equal(rows[2].nc, false);
+  assert.equal(rows[2].smd, false);
+  assert.equal(rows[3].nc, true);
+  assert.deepEqual([rows[0].x, rows[0].y, rows[0].angle, rows[0].layer], [1, -2, 270, 'Bottom']);
+  assert.deepEqual(parse(cplCsv(mounted)), mounted);
+  assert.throws(() => parse(raw.replace('Yes', 'Unknown')), /SMD/);
 });

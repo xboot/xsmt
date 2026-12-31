@@ -1,5 +1,17 @@
 import Papa from 'papaparse';
 
+const cplHeader = [
+  'Designator', 'Device', 'Footprint', 'Mid X', 'Mid Y', 'Ref X', 'Ref Y',
+  'Pad X', 'Pad Y', 'Pins', 'Layer', 'Rotation', 'SMD', 'Comment', 'Name',
+];
+
+export function cplCsv(rows) {
+  if (!rows.every(r => r.cpl)) throw Error('缺少原始 CPL 数据');
+  return '\uFEFF' + Papa.unparse([cplHeader, ...rows.map(r => r.cpl)], {
+    quotes: true, newline: '\r\n',
+  }) + '\r\n';
+}
+
 const aliases = {
   ref: 'designator|ref|refdes|reference|reference designator|位号|元件位号|器件位号',
   value: 'value|val|comment|part value|参数|值|元件值|标称值|注释|规格|型号',
@@ -62,6 +74,8 @@ export function parse(text, fallbackUnit = 'mm', fallbackSide = '') {
   if (parsed.errors.length) throw Error('引号格式错误，请检查文件');
   const [header, ...records] = parsed.data;
   const c = columns(header);
+  const indices = cplHeader.map(key => header.findIndex(h => clean(h) === clean(key)));
+  const isCpl = indices.every(i => i >= 0);
   if ([c.ref, c.x, c.y, c.angle].includes(-1))
     throw Error('缺少位号、X、Y 或旋转角度列');
   const units =
@@ -77,10 +91,15 @@ export function parse(text, fallbackUnit = 'mm', fallbackSide = '') {
     try {
       if (r.length !== header.length) throw Error('列数与表头不符');
       const get = (k) => r[c[k]]?.trim() || '';
+      const cpl = isCpl ? indices.map(index => r[index]) : null;
+      const field = key => cpl?.[cplHeader.indexOf(key)].trim() || '';
+      const smd = field('SMD');
+      if (isCpl && !/^(yes|no)$/i.test(smd))
+        throw Error('SMD 应为 Yes 或 No');
       const ref = get('ref'),
-        value = get('value'),
+        value = get('value') || field('Name'),
         pkg = get('pkg'),
-        part = get('part');
+        part = get('part') || field('Device');
       if (!ref || seen.has(ref.toUpperCase()))
         throw Error('位号为空或重复 ' + ref);
       seen.add(ref.toUpperCase());
@@ -103,7 +122,7 @@ export function parse(text, fallbackUnit = 'mm', fallbackSide = '') {
         marker(get('nc')) ||
         marker(get('mount')) ||
         (!/^(0|false|no|n|否)$/i.test(get('nc')) &&
-          [value, pkg, part].some(marker)) ||
+          [value, pkg, part, field('Name')].some(marker)) ||
         /^(1|true|yes|y|是)$/i.test(get('nc')) ||
         /^(0|false|no|n|否)$/i.test(get('mount'));
       rows.push({
@@ -116,6 +135,7 @@ export function parse(text, fallbackUnit = 'mm', fallbackSide = '') {
         y: axis('y'),
         angle: number(get('angle'), '', true),
         nc,
+        ...(isCpl ? { cpl, smd: /^yes$/i.test(smd) } : {}),
       });
     } catch (e) {
       throw Error('第 ' + (start + i + 2) + ' 行 · ' + e.message);

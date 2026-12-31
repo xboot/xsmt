@@ -25,7 +25,7 @@ import {
   X,
 } from 'lucide';
 import { zipSync, strToU8 } from 'fflate';
-import { parse, materials, split, csv } from './data.js';
+import { parse, materials, split, csv, cplCsv } from './data.js';
 import { demo } from './demo.js';
 import { boardView } from './board.js';
 createIcons({
@@ -82,6 +82,7 @@ function render() {
   visible = rows.filter(
     (r) =>
       (!side || side === r.layer) &&
+      (!$('#smdOnly').checked || r.smd !== false) &&
       (!$('#exclude').checked || !r.nc) &&
       [r.ref, r.value, r.pkg, r.part].some((s) => s.toLowerCase().includes(q)),
   );
@@ -122,7 +123,7 @@ function render() {
           r.x.toFixed(3),
           r.y.toFixed(3),
           r.angle + '°',
-          r.layer === 'Top' ? '顶层' : '底层',
+          (r.layer === 'Top' ? '顶层' : '底层') + (r.smd === false ? ' · 非贴片' : ''),
         ];
     values.forEach((v, i) => {
       const cell = tr.insertCell();
@@ -184,15 +185,17 @@ function load(data, file, sample = false) {
   $('#filename').title = file;
   set(
     'meta',
-    (sample ? '示例文件' : '本地文件') +
+    (sample ? '示例文件' : rows[0].cpl ? '嘉立创 CPL' : '本地文件') +
       '  ·  mm  ·  ' +
-      (sample ? '80 × 58 mm' : '坐标预览'),
+      (sample ? '80 × 58 mm' : rows[0].cpl ? '非贴片 ' + rows.filter(r => !r.smd).length : '坐标预览'),
   );
   updateTotals();
   side = '';
   bom = false;
   $('#query').value = '';
   $('#exclude').checked = true;
+  $('#smdControl').hidden = !rows[0].cpl;
+  $('#smdOnly').checked = !!rows[0].cpl;
   view.load(rows, sample);
   reset();
 }
@@ -214,7 +217,7 @@ $('#next').onclick = () => {
   $('.scroll').scrollTop = 0;
   choose([]);
 };
-$('#query').oninput = $('#exclude').onchange = reset;
+$('#query').oninput = $('#exclude').onchange = $('#smdOnly').onchange = reset;
 document.querySelectorAll('[data-side]').forEach(
   (b) =>
     (b.onclick = () => {
@@ -337,9 +340,11 @@ $('#export').onclick = () => {
   modal(
     '分割导出',
     `<p>${isDemo ? '示例文件 · ' : ''}当前筛选结果共 ${visible.length} 个器件，含 NC ${visible.filter((r) => r.nc).length} 个。</p>
+  ${rows[0].cpl ? `<label>坐标格式<select id="format"><option value="cpl">嘉立创 CPL 原始 15 列</option><option value="csv">通用 CSV（毫米）</option></select></label>
+  <p>含非贴片器件 ${visible.filter(r => !r.smd).length} 个。原始 CPL 保留原单位和字段，不记录手动 NC 标记，请先过滤不贴装器件。</p>` : ''}
   <label>分割方式<select id="mode"><option value="layer">按顶层 / 底层</option><option value="material">按物料种数（料站）</option><option value="count">按贴片点数</option><option value="all">合并为单个文件</option></select></label>
   <label id="batch">每份上限<input type="number" id="limit" min="1" value="30"></label>
-  <p id="result"></p><p>通用 CSV · 毫米 · 保留原角度及坐标方向。底层未镜像，上机前请核对机型格式和原点。</p>
+  <p id="result"></p><p>保留原角度及坐标方向。底层未镜像，上机前请核对机型格式和原点。</p>
   <button id="write" class="primary">导出</button>`,
   );
   function preview() {
@@ -358,7 +363,7 @@ $('#export').onclick = () => {
       $('#write').onclick = () => {
         const files = parts.map((g, i) => [
           stem() + '_' + (mode === 'layer' ? g[0].layer : i + 1) + '.csv',
-          csv(g),
+          $('#format')?.value === 'cpl' ? cplCsv(g) : csv(g),
         ]);
         if (files.length === 1) download(...files[0]);
         else
