@@ -1,0 +1,379 @@
+import {
+  createIcons,
+  CircleHelp,
+  Sun,
+  Upload,
+  Download,
+  FileSpreadsheet,
+  Cpu,
+  Layers2,
+  CircleSlash,
+  Boxes,
+  Scan,
+  Tags,
+  Grid3x3,
+  Maximize,
+  Minus,
+  Plus,
+  ScanLine,
+  Table2,
+  ChartNoAxesColumn,
+  FileDown,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  X,
+} from 'lucide';
+import { zipSync, strToU8 } from 'fflate';
+import { parse, materials, split, csv } from './data.js';
+import { demo } from './demo.js';
+import { boardView } from './board.js';
+createIcons({
+  icons: {
+    CircleHelp,
+    Sun,
+    Upload,
+    Download,
+    FileSpreadsheet,
+    Cpu,
+    Layers2,
+    CircleSlash,
+    Boxes,
+    Scan,
+    Tags,
+    Grid3x3,
+    Maximize,
+    Minus,
+    Plus,
+    ScanLine,
+    Table2,
+    ChartNoAxesColumn,
+    FileDown,
+    Search,
+    ChevronLeft,
+    ChevronRight,
+    X,
+  },
+});
+const $ = (s) => document.querySelector(s);
+const set = (id, v) => ($('#' + id).textContent = v);
+const dialog = $('dialog');
+let rows,
+  visible,
+  groups,
+  name,
+  side = '',
+  bom = false,
+  page = 0,
+  selected = [],
+  isDemo;
+const pageSize = 15;
+const view = boardView($('#board'), (r) => {
+  page = Math.floor(groups.findIndex((g) => g.includes(r)) / pageSize);
+  choose(groups.find((g) => g.includes(r)));
+  $('tr.picked')?.scrollIntoView({ block: 'nearest' });
+});
+function choose(group) {
+  selected = group;
+  render();
+}
+function render() {
+  const q = $('#query').value.trim().toLowerCase();
+  visible = rows.filter(
+    (r) =>
+      (!side || side === r.layer) &&
+      (!$('#exclude').checked || !r.nc) &&
+      [r.ref, r.value, r.pkg, r.part].some((s) => s.toLowerCase().includes(q)),
+  );
+  groups = bom ? materials(visible) : visible.map((r) => [r]);
+  view.draw(visible, selected);
+  const titles = bom
+    ? ['参数', '封装', '数量', '顶 / 底', '位号', '料号']
+    : [
+        $('#exclude').checked ? '位号' : 'NC / 位号',
+        '参数',
+        '封装',
+        'X (mm)',
+        'Y (mm)',
+        '角度',
+        '层',
+      ];
+  $('thead').innerHTML =
+    '<tr>' + titles.map((t) => '<th>' + t + '</th>').join('') + '</tr>';
+  $('tbody').replaceChildren();
+  for (const g of groups.slice(page * pageSize, (page + 1) * pageSize)) {
+    const r = g[0],
+      top = g.filter((x) => x.layer === 'Top').length;
+    const tr = document.createElement('tr');
+    if (selected.includes(r)) tr.className = 'picked';
+    const values = bom
+      ? [
+          r.value,
+          r.pkg,
+          g.length,
+          top + ' / ' + (g.length - top),
+          g.map((x) => x.ref).join(', '),
+          r.part,
+        ]
+      : [
+          r.ref,
+          r.value,
+          r.pkg,
+          r.x.toFixed(3),
+          r.y.toFixed(3),
+          r.angle + '°',
+          r.layer === 'Top' ? '顶层' : '底层',
+        ];
+    values.forEach((v, i) => {
+      const cell = tr.insertCell();
+      cell.textContent = v === '' ? '—' : v;
+      cell.title = cell.textContent;
+      if (!bom && i === 6) cell.className = r.layer.toLowerCase();
+      if (!bom && !i && r.nc) cell.className = 'nc flagged';
+      if (!bom && !i && !$('#exclude').checked) {
+        const box = document.createElement('input');
+        box.type = 'checkbox';
+        box.checked = r.nc;
+        box.title = '勾选标记为 NC，取消勾选恢复贴装';
+        box.onclick = (e) => e.stopPropagation();
+        box.onchange = () => {
+          r.nc = box.checked;
+          updateTotals();
+          render();
+        };
+        cell.prepend(box);
+      }
+    });
+    tr.onclick = () => choose(g);
+    $('tbody').append(tr);
+  }
+  if (!groups.length)
+    $('tbody').innerHTML = '<tr><td colspan="7">没有匹配的器件</td></tr>';
+  const pages = Math.ceil(groups.length / pageSize);
+  set('count', '共 ' + groups.length + (bom ? ' 种物料' : ' 个器件'));
+  set('page', (pages ? page + 1 : 0) + ' / ' + pages);
+  set(
+    'state',
+    '当前 ' +
+      visible.length +
+      ' 个贴片点 · ' +
+      materials(visible).length +
+      ' 种物料' +
+      (visible.some((r) => r.nc) ? ' · 含 NC' : ''),
+  );
+  $('#prev').disabled = !page;
+  $('#next').disabled = page + 1 >= pages;
+  $('#save').disabled = $('#export').disabled = !groups.length;
+}
+function reset() {
+  page = 0;
+  selected = [];
+  $('.scroll').scrollTop = 0;
+  document
+    .querySelectorAll('[data-side]')
+    .forEach((b) => b.classList.toggle('chosen', b.dataset.side === side));
+  $('#bom').classList.toggle('selected', bom);
+  $('#points').classList.toggle('selected', !bom);
+  render();
+}
+function load(data, file, sample = false) {
+  rows = data;
+  name = file;
+  isDemo = sample;
+  set('filename', file);
+  $('#filename').title = file;
+  set(
+    'meta',
+    (sample ? '示例文件' : '本地文件') +
+      '  ·  mm  ·  ' +
+      (sample ? '80 × 58 mm' : '坐标预览'),
+  );
+  updateTotals();
+  side = '';
+  bom = false;
+  $('#query').value = '';
+  $('#exclude').checked = true;
+  view.load(rows, sample);
+  reset();
+}
+function updateTotals() {
+  set('total', rows.length);
+  const top = rows.filter((r) => r.layer === 'Top').length;
+  set('tops', top);
+  set('bottoms', rows.length - top);
+  set('ncs', rows.filter((r) => r.nc).length);
+  set('mats', materials(rows.filter((r) => !r.nc)).length);
+}
+$('#prev').onclick = () => {
+  page--;
+  $('.scroll').scrollTop = 0;
+  choose([]);
+};
+$('#next').onclick = () => {
+  page++;
+  $('.scroll').scrollTop = 0;
+  choose([]);
+};
+$('#query').oninput = $('#exclude').onchange = reset;
+document.querySelectorAll('[data-side]').forEach(
+  (b) =>
+    (b.onclick = () => {
+      side = b.dataset.side;
+      reset();
+    }),
+);
+$('#bom').onclick = () => {
+  bom = true;
+  reset();
+};
+$('#points').onclick = () => {
+  bom = false;
+  reset();
+};
+$('#grid').onclick = (e) =>
+  e.currentTarget.classList.toggle(
+    'active',
+    $('#stage').classList.toggle('grid'),
+  );
+$('#labels').onclick = (e) =>
+  e.currentTarget.classList.toggle(
+    'active',
+    !$('#board').classList.toggle('hide'),
+  );
+$('#expand').onclick = () => $('#preview').classList.toggle('full');
+document.onkeydown = (e) => {
+  if (e.key === 'Escape') $('#preview').classList.remove('full');
+};
+try {
+  document.body.classList.toggle('day', localStorage.theme === 'day');
+} catch {
+  /* Storage may be disabled for local files. */
+}
+$('#theme').onclick = () => {
+  const theme = document.body.classList.toggle('day') ? 'day' : 'dark';
+  try {
+    localStorage.theme = theme;
+  } catch {
+    /* Use this theme for the session. */
+  }
+};
+function modal(title, html) {
+  set('heading', title);
+  set('error', '');
+  $('#content').innerHTML = html;
+  dialog.showModal();
+}
+$('#close').onclick = () => dialog.close();
+$('#help').onclick = () => {
+  modal(
+    '使用帮助',
+    `<p>导入或拖入 CSV、TXT、POS、TSV 坐标文件。支持逗号、制表符、分号和空白分隔。可下载示例查看列格式。</p>
+<p>顶部顶层和底层均含 NC，物料种类排除 NC。按料号、参数和封装组合统计。NC、DNP、DNI 等标识由参数、封装、料号及贴装标记识别，请复核。关闭过滤后可在坐标列表勾选 NC，修改只在本次会话生效。</p>
+<p>点击器件或表格行可联动定位，滚轮缩放，拖动平移。器件尺寸、板框仅为示意，底层与顶层共用坐标系。</p>
+<p>表格下载和分割导出均使用所有符合筛选条件的记录，包含搜索条件。上机前请核对设备列格式、原点、方向、角度和底层镜像约定。</p><button class="outline" id="sample">下载示例 CSV</button>`,
+  );
+  $('#sample').onclick = () => download('XSMT-demo.csv', csv(demo()));
+};
+function openFile(file) {
+  modal(
+    '导入坐标',
+    `<label class="drop"><input id="file" type="file" accept=".csv,.tsv,.pos,.txt,.mnt,.mnb"><strong id="chosen">点击选择或拖入坐标文件</strong>CSV / TSV / POS / TXT</label>
+  <label>无单位时使用<select id="unit"><option>mm</option><option>mil</option><option>inch</option></select></label>
+  <label>缺少板面列时<select id="side"><option value="">提示错误</option><option value="Top">顶层</option><option value="Bottom">底层</option></select></label>
+  <p>必填列为位号、X、Y 和角度。自动识别 UTF-8 或 GB18030。导入成功后替换当前数据。</p><button class="primary" id="read">确认导入</button>`,
+  );
+  if (file) set('chosen', file.name);
+  $('#file').onchange = (e) => {
+    file = e.target.files[0];
+    set('chosen', file?.name || '请选择文件');
+  };
+  $('#read').onclick = async () => {
+    const button = $('#read');
+    try {
+      if (!file) throw Error('请先选择坐标文件');
+      button.disabled = true;
+      const bytes = await file.arrayBuffer();
+      if (!dialog.open || !button.isConnected) return;
+      let text;
+      try {
+        text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      } catch {
+        text = new TextDecoder('gb18030').decode(bytes);
+      }
+      const data = parse(text, $('#unit').value, $('#side').value);
+      load(data, file.name);
+      dialog.close();
+    } catch (e) {
+      set('error', e.message);
+    } finally {
+      button.disabled = false;
+    }
+  };
+}
+$('#import').onclick = () => openFile();
+document.ondragover = (e) => e.preventDefault();
+document.ondrop = (e) => {
+  e.preventDefault();
+  if (e.dataTransfer.files.length) openFile(e.dataTransfer.files[0]);
+};
+function download(filename, data) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(
+    new Blob([data], {
+      type: filename.endsWith('.zip')
+        ? 'application/zip'
+        : 'text/csv;charset=utf-8',
+    }),
+  );
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+const stem = () =>
+  name.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N}_.-]/gu, '_') || 'xsmt';
+$('#save').onclick = () =>
+  download(stem() + (bom ? '_BOM' : '_filtered') + '.csv', csv(visible, bom));
+$('#export').onclick = () => {
+  modal(
+    '分割导出',
+    `<p>${isDemo ? '示例文件 · ' : ''}当前筛选结果共 ${visible.length} 个器件，含 NC ${visible.filter((r) => r.nc).length} 个。</p>
+  <label>分割方式<select id="mode"><option value="layer">按顶层 / 底层</option><option value="material">按物料种数（料站）</option><option value="count">按贴片点数</option><option value="all">合并为单个文件</option></select></label>
+  <label id="batch">每份上限<input type="number" id="limit" min="1" value="30"></label>
+  <p id="result"></p><p>通用 CSV · 毫米 · 保留原角度及坐标方向。底层未镜像，上机前请核对机型格式和原点。</p>
+  <button id="write" class="primary">导出</button>`,
+  );
+  function preview() {
+    const mode = $('#mode').value;
+    $('#batch').hidden = ['layer', 'all'].includes(mode);
+    try {
+      const parts = split(visible, mode, Number($('#limit').value));
+      set(
+        'result',
+        '将生成 ' +
+          parts.length +
+          ' 个 CSV 文件' +
+          (parts.length > 1 ? '，打包为 ZIP' : ''),
+      );
+      $('#write').disabled = false;
+      $('#write').onclick = () => {
+        const files = parts.map((g, i) => [
+          stem() + '_' + (mode === 'layer' ? g[0].layer : i + 1) + '.csv',
+          csv(g),
+        ]);
+        if (files.length === 1) download(...files[0]);
+        else
+          download(
+            stem() + '.zip',
+            zipSync(Object.fromEntries(files.map(([k, v]) => [k, strToU8(v)]))),
+          );
+        dialog.close();
+      };
+    } catch (e) {
+      set('result', e.message);
+      $('#write').disabled = true;
+    }
+  }
+  $('#mode').onchange = $('#limit').oninput = preview;
+  preview();
+};
+load(demo(), 'STM32_Core_V1.0.csv', true);

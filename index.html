@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>XSMT · 贴片坐标工作台</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="logo">
+        <svg viewBox="0 0 40 40" width="38">
+          <path
+            fill="currentColor"
+            d="M1 5h11l10 14-6 8zm17 23 6-8 11 15H24zm6-11-5-7 4-5h13zM1 35l9-12 5 7-3 5z"
+          /></svg
+        >XSMT
+      </div>
+      <span class="title">贴片坐标工作台</span>
+      <div class="grow"></div>
+      <button id="help" title="使用帮助">
+        <i data-lucide="circle-help"></i>
+      </button>
+      <button id="theme" title="切换主题"><i data-lucide="sun"></i></button>
+      <span class="divider"></span>
+      <button id="import" class="outline">
+        <i data-lucide="upload"></i>导入坐标
+      </button>
+      <button id="export" class="primary">
+        <i data-lucide="download"></i>分割导出
+      </button>
+    </header>
+    <main>
+      <section class="summary">
+        <div class="file">
+          <span class="fileicon"><i data-lucide="file-spreadsheet"></i></span>
+          <div><strong id="filename"></strong><small id="meta"></small></div>
+        </div>
+        <div class="metric">
+          <i data-lucide="cpu"></i>器件总数<b id="total"></b>
+        </div>
+        <div class="metric top">
+          <i data-lucide="layers-2"></i>顶层<b id="tops"></b>
+        </div>
+        <div class="metric bottom">
+          <i data-lucide="layers-2"></i>底层<b id="bottoms"></b>
+        </div>
+        <div class="metric nc">
+          <i data-lucide="circle-slash"></i>NC 器件<b id="ncs"></b>
+        </div>
+        <div class="metric">
+          <i data-lucide="boxes"></i>物料种类<b id="mats"></b>
+        </div>
+      </section>
+      <div class="workspace">
+        <section id="preview">
+          <div class="bar">
+            <i data-lucide="scan"></i>
+            <h2>PCB 预览</h2>
+            <div class="grow"></div>
+            <button id="labels" title="显示位号" class="active">
+              <i data-lucide="tags"></i>
+            </button>
+            <button id="grid" title="显示网格" class="active">
+              <i data-lucide="grid-3x3"></i>
+            </button>
+            <span class="divider"></span
+            ><button id="expand" title="展开或还原">
+              <i data-lucide="maximize"></i>
+            </button>
+          </div>
+          <div id="stage" class="grid">
+            <svg id="board" xmlns="http://www.w3.org/2000/svg"></svg>
+            <div class="axis">
+              <svg viewBox="0 0 60 60">
+                <path
+                  d="M11 49V9m-4 6 4-6 4 6M11 49H50l-6-4m6 4-6 4"
+                  stroke="currentColor"
+                  fill="none"
+                />
+                <circle cx="11" cy="49" r="3" fill="currentColor" />
+                <text x="7" y="7">Y</text>
+                <text x="52" y="52">X</text>
+              </svg>
+            </div>
+            <div class="zoom">
+              <button id="minus" title="缩小">
+                <i data-lucide="minus"></i></button
+              ><span id="scale">100%</span
+              ><button id="plus" title="放大"><i data-lucide="plus"></i></button
+              ><span class="divider"></span
+              ><button id="fit" title="适应窗口">
+                <i data-lucide="scan-line"></i>
+              </button>
+            </div>
+          </div>
+          <div class="foot legend">
+            <span class="top">顶层</span><span class="bottom">底层</span
+            ><span class="nc">NC</span>
+            <div class="grow"></div>
+            <code id="coords">X: — &nbsp; Y: — mm</code>
+          </div>
+        </section>
+        <section id="list">
+          <div class="bar tabs">
+            <button id="points" class="selected">
+              <i data-lucide="table-2"></i>坐标列表</button
+            ><button id="bom">
+              <i data-lucide="chart-no-axes-column"></i>物料统计
+            </button>
+            <div class="grow"></div>
+            <button id="save" title="导出当前表格 CSV">
+              <i data-lucide="file-down"></i>
+            </button>
+          </div>
+          <div class="filters">
+            <label class="search"
+              ><i data-lucide="search"></i
+              ><input
+                type="search"
+                id="query"
+                placeholder="搜索位号、参数、封装"
+            /></label>
+            <div class="segment">
+              <button data-side="" class="chosen">全部</button
+              ><button data-side="Top">顶层</button
+              ><button data-side="Bottom">底层</button>
+            </div>
+            <label class="switch"
+              ><input type="checkbox" id="exclude" checked />过滤 NC</label
+            >
+          </div>
+          <div class="scroll">
+            <table>
+              <thead></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="foot">
+            <span id="count"></span>
+            <div class="grow"></div>
+            <button id="prev" title="上一页">
+              <i data-lucide="chevron-left"></i></button
+            ><code id="page"></code
+            ><button id="next" title="下一页">
+              <i data-lucide="chevron-right"></i>
+            </button>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer>
+      <span class="light"></span>本地处理<span class="divider"></span
+      ><span id="state"></span>
+      <div class="grow"></div>
+      <code>XSMT v1.0.0</code>
+    </footer>
+    <dialog>
+      <div class="bar">
+        <h2 id="heading"></h2>
+        <div class="grow"></div>
+        <button id="close" title="关闭"><i data-lucide="x"></i></button>
+      </div>
+      <div id="content"></div>
+      <p id="error" role="alert"></p>
+    </dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
