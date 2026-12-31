@@ -1,17 +1,21 @@
 * {
   box-sizing: border-box;
 }
-body {
+/* Keep the board and its markings on the same palette in both themes. */
+body,
+#board {
   --bg: #0b0e10;
-  --panel: #121619;
-  --raised: #1b2024;
-  --line: #293035;
   --fg: #e7ecee;
-  --muted: #97a2ab;
   --accent: #c0ef70;
   --top: #ff897d;
   --bottom: #67caff;
   --nc: #939da8;
+}
+body {
+  --panel: #121619;
+  --raised: #1b2024;
+  --line: #293035;
+  --muted: #97a2ab;
   --grid: #293036;
   color-scheme: dark;
   background: var(--bg);
@@ -283,10 +287,6 @@ h2 {
   fill: #103b32;
   stroke: #4f947a;
   stroke-width: 1.4px;
-}
-.day #board .pcb {
-  fill: #d3ebdf;
-  stroke: #57977b;
 }
 #board g[data-index] {
   --body-fill: color-mix(in srgb, var(--tone) 20%, var(--bg));
