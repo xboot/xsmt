@@ -20,11 +20,11 @@ import {
   Search,
   X,
 } from 'lucide';
-import { zipSync, strToU8 } from 'fflate';
-import { parse, inspectCoordinates, placements, materials, split, csv } from './data.js';
+import { exportZip } from './archive.js';
+import { parse, inspectCoordinates, placements, materials, split, tableCsv } from './data.js';
 import { ncHistory, ncSummary } from './nc.js';
 import { nextSort, sortedGroups } from './sort.js';
-import { demo } from './demo.js';
+import { demo, demoOrigin } from './demo.js';
 import { boardView } from './board.js';
 createIcons({
   icons: {
@@ -54,7 +54,9 @@ const set = (id, v) => ($('#' + id).textContent = v);
 const dialog = $('dialog');
 let rows,
   originalNC,
+  sourceData,
   matched,
+  visibleGroups,
   historyNC,
   name,
   side = '',
@@ -166,12 +168,12 @@ function render() {
       [r.ref, r.value, r.pkg, r.part].some((s) => s.toLowerCase().includes(q)),
   );
   const sort = sorts[bom ? 'bom' : 'points'];
-  const groups = sortedGroups(bom ? materials(matched) : matched.map((r) => [r]), sort);
+  visibleGroups = sortedGroups(bom ? materials(matched) : matched.map((r) => [r]), sort);
   view.draw(matched, selected);
   renderHeader(sort);
   const fragment = document.createDocumentFragment();
   rowByPart.clear();
-  for (const g of groups) {
+  for (const g of visibleGroups) {
     const r = g[0];
     const tr = document.createElement('tr');
     tr.firstPart = r;
@@ -235,7 +237,7 @@ function render() {
     fragment.append(tr);
   }
   $('tbody').replaceChildren(fragment);
-  if (!groups.length) {
+  if (!visibleGroups.length) {
     const message = '没有匹配的器件';
     $('tbody').innerHTML = `<tr><td colspan="${bom ? bomColumns.length : pointColumns.length}">${message}</td></tr>`;
   }
@@ -245,9 +247,9 @@ function updateSelectionTotals() {
   const active = placements(matched);
   const kinds = materials(active).length;
   const skipped = matched.length - active.length;
-  set('count', bom ? `待贴 ${kinds} / 共 ${materials(matched).length} 种物料` : `共 ${matched.length} 个器件 · NC ${skipped} 个`);
+  set('count', bom ? `共 ${visibleGroups.length} 种物料 · 待贴 ${kinds} 种` : `共 ${matched.length} 个器件 · 不贴装 ${skipped} 个`);
   set('state', `当前 ${active.length} 个贴片点 · ${kinds} 种物料`);
-  $('#save').disabled = $('#export').disabled = !active.length;
+  $('#save').disabled = !active.length;
 }
 function reset() {
   selected = [];
@@ -259,7 +261,9 @@ function reset() {
   $('#points').classList.toggle('selected', !bom);
   render();
 }
-function load(data, file, sample = false) {
+function load(data, file, origin) {
+  const sample = !origin;
+  sourceData = origin ?? demoOrigin(data);
   rows = data;
   historyNC = ncHistory();
   originalNC = rows.map(row => row.nc);
@@ -288,6 +292,7 @@ function updateTotals() {
   set('ncs', rows.filter((r) => r.nc).length);
   const groups = materials(rows);
   const active = groups.filter(group => group.some(r => !r.nc)).length;
+  $('#export').disabled = active === 0;
   set('mats', `${active}/${groups.length}`);
 }
 function filterChanged() {
@@ -389,7 +394,7 @@ async function openFile(file) {
     const result = inspectCoordinates(text);
     const modified = rows.some((row, i) => row.nc !== originalNC[i]);
     if (!result.needsUnit && !result.needsSide && !modified) {
-      load(result.rows, file.name);
+      load(result.rows, file.name, result.origin);
       return;
     }
 
@@ -404,7 +409,7 @@ async function openFile(file) {
     $('#read').onclick = () => {
       try {
         const data = parse(text, $('#unit')?.value, $('#side')?.value);
-        load(data, file.name);
+        load(data, file.name, result.origin);
         dialog.close();
       } catch (e) {
         set('error', e.message);
@@ -454,17 +459,17 @@ function download(filename, data) {
 const stem = () =>
   name.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N}_.-]/gu, '_') || 'xsmt';
 $('#save').onclick = () =>
-  download(stem() + (bom ? '_BOM' : '_filtered') + '.csv', csv(placements(matched), bom));
+  download(stem() + (bom ? '_BOM' : '_filtered') + '.csv', tableCsv(visibleGroups, bom));
 $('#export').onclick = () => {
-  const active = placements(matched);
+  const active = placements(rows);
   const nonSmd = active.filter(r => r.smd === false).length;
   modal(
     '分割导出',
-    `<p>贴片点 ${active.length} 个 · 已排除不贴装器件 ${matched.length - active.length} 个<br>坐标单位 mm · 角度不变 · 底层不镜像</p>
+    `<p>整板贴片点 ${active.length} 个 · 已排除不贴装器件 ${rows.length - active.length} 个<br>坐标单位 mm · 角度不变 · 底层不镜像</p>
   ${nonSmd ? `<p>含 ${nonSmd} 个手动启用的非贴片器件。</p>` : ''}
   <fieldset id="mode">
     <legend>导出方式</legend>
-    <div><label><input type="radio" name="mode" value="all"><span>单文件导出<small>顶层、底层合并为一份。</small></span></label></div>
+    <div><label><input type="radio" name="mode" value="all"><span>合并导出<small>顶层、底层合并为一份。</small></span></label></div>
     <div><label><input type="radio" name="mode" value="layer" checked><span>按层导出<small>顶层、底层各一份，跳过空层。</small></span></label></div>
     <div>
       <label><input type="radio" name="mode" value="material"><span>按层分批导出<small>各层独立分批，同层同种物料不拆分。</small></span></label>
@@ -484,26 +489,20 @@ $('#export').onclick = () => {
     try {
       const parts = split(active, mode, Number($('#limit').value));
       const counts = { Top: 0, Bottom: 0 };
-      const names = parts.map(([row]) => {
-        if (mode === 'all') return stem() + '_all.csv';
-        const n = ++counts[row.layer];
-        const suffix = mode === 'material' ? '_' + String(n).padStart(2, '0') : '';
-        return stem() + '_' + row.layer + suffix + '.csv';
-      });
-      const breakdown = [
-        counts.Top && `顶层 ${counts.Top} 份`,
-        counts.Bottom && `底层 ${counts.Bottom} 份`,
+      if (mode !== 'all') {
+        for (const [row] of parts) counts[row.layer]++;
+      }
+      const contents = [
+        mode === 'all' && '合并坐标',
+        counts.Top && (counts.Top === 1 ? '顶层坐标' : `顶层坐标 × ${counts.Top}`),
+        counts.Bottom && (counts.Bottom === 1 ? '底层坐标' : `底层坐标 × ${counts.Bottom}`),
+        'BOM',
+        'Origin',
       ].filter(Boolean).join('、');
-      set('result', breakdown ? `预计导出 ${breakdown}` : '预计导出 1 份');
+      set('result', `ZIP 内含 ${parts.length + 2} 个 CSV（${contents}）`);
       $('#write').disabled = false;
       $('#write').onclick = () => {
-        const files = parts.map((group, i) => [names[i], csv(group)]);
-        if (files.length === 1) download(...files[0]);
-        else
-          download(
-            stem() + '.zip',
-            zipSync(Object.fromEntries(files.map(([k, v]) => [k, strToU8(v)]))),
-          );
+        download(stem() + '.zip', exportZip(stem(), parts, mode, sourceData));
         dialog.close();
       };
     } catch (e) {
@@ -514,4 +513,4 @@ $('#export').onclick = () => {
   $('#mode').oninput = preview;
   preview();
 };
-load(demo(), 'STM32_Core_V1.0.csv', true);
+load(demo(), 'STM32_Core_V1.0.csv');

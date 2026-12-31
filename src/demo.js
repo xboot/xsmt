@@ -59,3 +59,13 @@ export function demo() {
     add('C', '22pF', '0402', 56 + i * 4, 10, 90, 'Bottom');
   return rows;
 }
+
+export function demoOrigin(rows) {
+  return {
+    header: ['Designator', 'Value', 'Footprint', 'Mid X(mm)', 'Mid Y(mm)', 'Rotation', 'Layer', 'DNP'],
+    records: rows.map(r => ({
+      ref: r.ref,
+      fields: [r.ref, r.value, r.pkg, r.x, r.y, r.angle, r.layer, Number(r.nc)],
+    })),
+  };
+}

@@ -1,0 +1,51 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { unzipSync, strFromU8 } from 'fflate';
+import { exportZip } from '../src/archive.js';
+import { parse, split, inspectCoordinates, placements } from '../src/data.js';
+
+const { rows, origin } = inspectCoordinates([
+  'Ref,Value,X,Y,Rot,Side',
+  'R10,A,1,2,0,T',
+  'R3,B,1,2,0,T',
+  'R2,A,1,2,0,T',
+  'C1,A,1,2,0,B',
+  'U1,D,1,2,0,T',
+].join('\n'));
+
+for (const [mode, expected] of Object.entries({
+  all: { All: ['C1', 'R2', 'R3', 'R10', 'U1'] },
+  layer: { Top: ['R2', 'R3', 'R10', 'U1'], Bottom: ['C1'] },
+  material: { Top_01: ['R2', 'R3', 'R10'], Top_02: ['U1'], Bottom_01: ['C1'] },
+})) {
+  test(`ZIP contains sorted coordinates and one combined BOM for ${mode}`, () => {
+    const files = unzipSync(exportZip('board', split(rows, mode, 2), mode, origin));
+    assert.equal(Object.keys(files).length, Object.keys(expected).length + 2);
+    assert.ok(files['board_Origin.csv']);
+    for (const [key, refs] of Object.entries(expected)) {
+      const base = 'board_' + key;
+      const points = parse(strFromU8(files[base + '.csv']));
+      assert.deepEqual(points.map(r => r.ref), refs);
+    }
+    const bom = strFromU8(files['board_BOM.csv']).trim().split('\r\n').slice(1);
+    assert.deepEqual(bom, ['A,,3,2,1,C1 R2 R10', 'B,,1,1,0,R3', 'D,,1,1,0,U1']);
+  });
+}
+
+test('Origin preserves unfiltered source fields and original DNP flags in natural order', () => {
+  const { rows, origin } = inspectCoordinates([
+    'Units: mil',
+    'Ref;X;Y;Rot;Side;DNP;Note',
+    'R10;100;2;0;B;1;skip',
+    'R3;3;2;0;T;0;hidden',
+    'R2;4;2;0;T;0;custom, field',
+  ].join('\n'));
+  rows[1].nc = true;
+  const parts = split(placements(rows.filter(r => r.layer === 'Top')), 'all');
+  const files = unzipSync(exportZip('test', parts, 'all', origin));
+  const text = strFromU8(files['test_Origin.csv']);
+  assert.match(text, /Ref,X,Y,Rot,Side,DNP,Note\r\nR2,4,2,0,T,0,"custom, field"/);
+  assert.deepEqual(parse(text).map(r => [r.ref, r.nc, r.x]), [
+    ['R2', false, 0.1016], ['R3', false, 0.0762], ['R10', true, 2.54],
+  ]);
+});

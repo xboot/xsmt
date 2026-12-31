@@ -174,7 +174,7 @@ export function boardView(svg, select) {
   svg.onpointermove = (e) => {
     const p = point(e);
     document.querySelector('#coords').textContent =
-      'X: ' + p.x.toFixed(2) + '  Y: ' + (-p.y).toFixed(2) + ' mm';
+      'X: ' + p.x.toFixed(2) + ' mm  Y: ' + (-p.y).toFixed(2) + ' mm';
     if (!drag) return;
     const ratio = svg.getScreenCTM().a;
     dx = drag.dx - (e.clientX - drag.x) / ratio;

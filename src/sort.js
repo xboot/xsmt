@@ -5,6 +5,10 @@ const collator = new Intl.Collator('zh-CN', {
   sensitivity: 'base',
 });
 
+export function compareRefs(a, b) {
+  return collator.compare(a.ref, b.ref);
+}
+
 export function nextSort(current, key) {
   if (current?.key !== key) return { key, direction: 1 };
   return current.direction === 1 ? { key, direction: -1 } : null;
@@ -26,7 +30,7 @@ function compare(a, b) {
   return typeof a === 'number' ? a - b : collator.compare(a, b);
 }
 
-// Sort a separate view so export order and page-independent batches stay intact.
+// Keep the original order available when the user clears the sort.
 export function sortedGroups(groups, sort) {
   if (!sort) return groups;
   return groups

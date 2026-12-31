@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { nextSort, sortedGroups } from '../src/sort.js';
 import { demo } from '../src/demo.js';
-import { csv, materials, placements, split } from '../src/data.js';
+import { csv, materials, placements, split, tableCsv } from '../src/data.js';
 
 test('natural reference order, descending and restore across pages', () => {
   const groups = Array.from({ length: 22 }, (_, i) => [{ ref: 'R' + (22 - i) }]);
@@ -16,13 +16,15 @@ test('natural reference order, descending and restore across pages', () => {
   assert.deepEqual(nextSort(down, 'x'), { key: 'x', direction: 1 });
 });
 
-test('numeric sort uses raw coordinates, preserves ties and export order', () => {
+test('numeric sort uses raw coordinates, preserves ties and leaves source rows intact', () => {
   const rows = demo().slice(0, 5);
   rows.forEach((r, i) => { r.x = [10, -2, -12, 2, -2][i]; });
   const original = csv(rows);
   const batches = split(rows, 'material', 2).map(g => csv(g));
   const sorted = sortedGroups(rows.map(r => [r]), nextSort(null, 'x'));
   assert.deepEqual(sorted.map(([r]) => r.ref), ['U3', 'U2', 'U5', 'U4', 'U1']);
+  rows[1].nc = true;
+  assert.equal(tableCsv(sorted, false), csv([rows[2], rows[4], rows[3], rows[0]]));
   assert.equal(csv(rows), original);
   assert.deepEqual(split(rows, 'material', 2).map(g => csv(g)), batches);
 });
@@ -35,4 +37,18 @@ test('BOM quantities and side pairs use numeric ordering', () => {
   const top = { layer: 'Top' }, bottom = { layer: 'Bottom' };
   const pairs = [[top, top], [top, bottom, bottom], [top, bottom]];
   assert.deepEqual(sortedGroups(pairs, nextSort(null, 'sides')), [pairs[2], pairs[1], pairs[0]]);
+});
+
+test('BOM export preserves displayed order before removing skipped references', () => {
+  const rows = [
+    { ref: 'R2', value: 'B' },
+    { ref: 'R1', value: 'A', nc: true },
+    { ref: 'R9', value: 'A' },
+    { ref: 'R3', value: 'C', nc: true },
+  ];
+  const groups = materials(rows);
+  const sort = nextSort(null, 'refs');
+  assert.equal(tableCsv(sortedGroups(groups, sort), true), csv([rows[2], rows[0]], true));
+  assert.equal(tableCsv(sortedGroups(groups, nextSort(sort, 'refs')), true),
+    csv([rows[0], rows[2]], true));
 });

@@ -99,6 +99,7 @@ export function inspectCoordinates(text, fallbackUnit = 'mm', fallbackSide = '')
       .find(Boolean);
   const needsSide = c.layer < 0 && !fallbackSide;
   let needsUnit = false;
+  const origin = { header, records: [], units };
   const rows = [],
     seen = new Set();
   for (const [i, r] of records.entries()) {
@@ -146,6 +147,7 @@ export function inspectCoordinates(text, fallbackUnit = 'mm', fallbackSide = '')
           [value, field('Name')].some(marker)) ||
         /^(1|true|yes|y|是)$/i.test(get('dnp')) ||
         /^(0|false|no|n|否)$/i.test(get('mount'));
+      origin.records.push({ ref, fields: r });
       rows.push({
         ref,
         value,
@@ -163,7 +165,7 @@ export function inspectCoordinates(text, fallbackUnit = 'mm', fallbackSide = '')
     }
   }
   if (!rows.length) throw Error('没有器件记录');
-  return { rows, needsSide, needsUnit };
+  return { rows, needsSide, needsUnit, origin };
 }
 // File flags initialize nc only at import. Manual changes take precedence thereafter.
 export function placements(rows) {
@@ -199,6 +201,10 @@ export function split(rows, mode, limit) {
       batches.push(groups.slice(i, i + limit).flat());
   }
   return batches;
+}
+export function tableCsv(groups, bom) {
+  // Filter after sorting so a skipped first reference cannot move a BOM row.
+  return csv(placements(groups.flat()), bom);
 }
 export function csv(rows, bom = false) {
   const includePart = bom && rows.some(r => r.part);
