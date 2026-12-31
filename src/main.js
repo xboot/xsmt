@@ -167,7 +167,7 @@ function render() {
           r.x.toFixed(3),
           r.y.toFixed(3),
           r.angle + '°',
-          (r.layer === 'Top' ? '顶层' : '底层') + (r.smd === false ? ' · 非贴片' : ''),
+          r.layer === 'Top' ? '顶层' : '底层',
         ];
     values.forEach((v, i) => {
       const cell = tr.insertCell();
