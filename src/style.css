@@ -449,6 +449,8 @@ dialog input {
 }
 .scroll {
   overflow: auto;
+  min-height: 0;
+  scroll-padding-top: 37px;
   flex: 1;
   scrollbar-color: var(--line) transparent;
   scrollbar-width: thin;

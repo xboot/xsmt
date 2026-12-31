@@ -20,8 +20,6 @@ import {
   ChartNoAxesColumn,
   FileDown,
   Search,
-  ChevronLeft,
-  ChevronRight,
   X,
 } from 'lucide';
 import { zipSync, strToU8 } from 'fflate';
@@ -51,8 +49,6 @@ createIcons({
     ChartNoAxesColumn,
     FileDown,
     Search,
-    ChevronLeft,
-    ChevronRight,
     X,
   },
 });
@@ -61,14 +57,11 @@ const set = (id, v) => ($('#' + id).textContent = v);
 const dialog = $('dialog');
 let rows,
   visible,
-  groups,
   name,
   side = '',
   bom = false,
-  page = 0,
   selected = [],
   isDemo;
-const pageSize = 15;
 const sorts = { points: null, bom: null };
 const pointColumns = [
   ['ref', '位号'], ['value', '参数'], ['pkg', '封装'], ['x', 'X (mm)'],
@@ -102,14 +95,18 @@ $('thead').onclick = (event) => {
   $(`[data-sort="${key}"]`).focus({ preventScroll: true });
 };
 
-const view = boardView($('#board'), (r) => {
-  page = Math.floor(groups.findIndex((g) => g.includes(r)) / pageSize);
-  choose(groups.find((g) => g.includes(r)));
-  $('tr.picked')?.scrollIntoView({ block: 'nearest' });
+const rowByPart = new Map();
+const view = boardView($('#board'), (part) => {
+  const entry = rowByPart.get(part);
+  if (!entry) return;
+  choose(entry);
+  entry.tr.scrollIntoView({ block: 'nearest' });
 });
-function choose(group) {
+function choose({ group, tr }) {
+  $('tbody tr.picked')?.classList.remove('picked');
+  tr.classList.add('picked');
   selected = group;
-  render();
+  view.draw(visible, selected);
 }
 function render() {
   const q = $('#query').value.trim().toLowerCase();
@@ -121,11 +118,12 @@ function render() {
       [r.ref, r.value, r.pkg, r.part].some((s) => s.toLowerCase().includes(q)),
   );
   const sort = sorts[bom ? 'bom' : 'points'];
-  groups = sortedGroups(bom ? materials(visible) : visible.map((r) => [r]), sort);
+  const groups = sortedGroups(bom ? materials(visible) : visible.map((r) => [r]), sort);
   view.draw(visible, selected);
   renderHeader(sort);
-  $('tbody').replaceChildren();
-  for (const g of groups.slice(page * pageSize, (page + 1) * pageSize)) {
+  const fragment = document.createDocumentFragment();
+  rowByPart.clear();
+  for (const g of groups) {
     const r = g[0],
       top = g.filter((x) => x.layer === 'Top').length;
     const tr = document.createElement('tr');
@@ -168,20 +166,21 @@ function render() {
         cell.prepend(box);
       }
     });
+    const entry = { group: g, tr };
+    for (const part of g) rowByPart.set(part, entry);
     tr.onclick = () => {
-      choose(g);
+      choose(entry);
       view.focus(g);
       if (window.matchMedia('(max-width: 900px)').matches) {
         $('#preview').scrollIntoView({ block: 'nearest' });
       }
     };
-    $('tbody').append(tr);
+    fragment.append(tr);
   }
+  $('tbody').replaceChildren(fragment);
   if (!groups.length)
     $('tbody').innerHTML = '<tr><td colspan="7">没有匹配的器件</td></tr>';
-  const pages = Math.ceil(groups.length / pageSize);
   set('count', '共 ' + groups.length + (bom ? ' 种物料' : ' 个器件'));
-  set('page', (pages ? page + 1 : 0) + ' / ' + pages);
   set(
     'state',
     '当前 ' +
@@ -191,12 +190,9 @@ function render() {
       ' 种物料' +
       (visible.some((r) => r.nc) ? ' · 含 NC' : ''),
   );
-  $('#prev').disabled = !page;
-  $('#next').disabled = page + 1 >= pages;
   $('#save').disabled = $('#export').disabled = !groups.length;
 }
 function reset() {
-  page = 0;
   selected = [];
   $('.scroll').scrollTop = 0;
   document
@@ -237,16 +233,6 @@ function updateTotals() {
   set('ncs', rows.filter((r) => r.nc).length);
   set('mats', materials(rows.filter((r) => !r.nc)).length);
 }
-$('#prev').onclick = () => {
-  page--;
-  $('.scroll').scrollTop = 0;
-  choose([]);
-};
-$('#next').onclick = () => {
-  page++;
-  $('.scroll').scrollTop = 0;
-  choose([]);
-};
 function filterChanged() {
   view.fit();
   reset();
