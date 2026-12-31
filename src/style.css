@@ -10,6 +10,7 @@ body,
   --top: #ff897d;
   --bottom: #67caff;
   --nc: #939da8;
+  --hatch: #ffe137;
 }
 body {
   --panel: #121619;
@@ -256,9 +257,6 @@ strong {
 .bottom {
   --tone: var(--bottom);
 }
-.nc {
-  --tone: var(--nc);
-}
 .workspace {
   display: grid;
   grid-template-columns: 46fr 54fr;
@@ -281,6 +279,8 @@ h2 {
   font-weight: 600;
 }
 #stage {
+  -webkit-user-select: none;
+  user-select: none;
   flex: 1;
   position: relative;
   background: var(--bg);
@@ -314,32 +314,34 @@ h2 {
   pointer-events: none;
   stroke-width: 1.5px;
 }
+#nc-hatch {
+  fill: var(--hatch);
+}
+#board .nc .outline {
+  stroke: var(--hatch);
+  stroke-width: 1.1px;
+}
 #board g[data-index]:hover .outline,
 #board g.hovered .outline {
   stroke: var(--fg);
 }
-#board g.highlight .outline {
+#board g[data-index].highlight .outline {
   stroke: var(--accent);
   stroke-width: 2px;
 }
-#board .strike {
-  stroke: var(--fg);
-  stroke-width: 0.16;
-  stroke-linecap: round;
-}
 .silk {
-  fill: var(--fg);
+  fill: #fff;
   font-family: monospace;
+  font-weight: bold;
   paint-order: stroke;
   stroke: var(--bg);
   stroke-width: 0.17;
-}
-#board .nc .silk {
-  fill: var(--nc);
+  stroke-linejoin: round;
 }
 #board .highlight .silk {
   fill: var(--accent);
 }
+g:not(.highlight) > .silk.crowded,
 .hide .silk {
   display: none;
 }
@@ -411,17 +413,28 @@ td.bottom:before,
   padding-block: 6px;
   row-gap: 4px;
 }
+.legend span {
+  display: inline-flex;
+  align-items: center;
+}
 .legend #unknown-legend:before {
   display: none;
 }
 #unknown-legend svg {
   width: 22px;
   height: 12px;
-  vertical-align: -2px;
   margin-right: 5px;
 }
+body.day .legend {
+  --hatch: #c9a900;
+}
 .legend .nc:before {
-  background: linear-gradient(135deg, var(--nc) 42%, var(--bg) 42% 58%, var(--nc) 58%);
+  box-sizing: border-box;
+  width: 20px;
+  height: 11px;
+  border: 1px solid var(--hatch);
+  border-radius: 2px;
+  background: repeating-linear-gradient(135deg, transparent 0 3px, var(--hatch) 3px 4px);
 }
 .tabs {
   gap: 24px;
@@ -533,6 +546,15 @@ tbody tr.is-nc td {
   color: var(--muted);
   --tone: var(--nc);
   background: color-mix(in srgb, var(--muted) 9%, transparent);
+}
+td.refs {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding-block: 6px;
+  line-height: 1.5;
+}
+td.refs s {
+  color: var(--nc);
 }
 td.nc-cell {
   text-align: center;

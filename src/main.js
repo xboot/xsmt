@@ -23,6 +23,7 @@ import {
 } from 'lucide';
 import { zipSync, strToU8 } from 'fflate';
 import { parse, inspectCoordinates, placements, materials, split, csv, cplCsv } from './data.js';
+import { ncHistory, ncSummary } from './nc.js';
 import { nextSort, sortedGroups } from './sort.js';
 import { demo } from './demo.js';
 import { boardView } from './board.js';
@@ -56,7 +57,7 @@ const dialog = $('dialog');
 let rows,
   originalNC,
   matched,
-  visible,
+  historyNC,
   name,
   side = '',
   bom = false,
@@ -68,6 +69,7 @@ const pointColumns = [
   ['y', 'Y (mm)'], ['angle', '角度'], ['layer', '层'],
 ];
 const bomColumns = [
+  ['nc', 'NC'],
   ['value', '参数'], ['pkg', '封装'], ['count', '数量'],
   ['sides', '顶 / 底'], ['refs', '位号'],
 ];
@@ -104,15 +106,61 @@ const view = boardView($('#board'), (part) => {
 });
 function clearSelection() {
   if (!selected.length) return;
+  view.highlight(selected, []);
   selected = [];
   $('tbody tr.picked')?.classList.remove('picked');
-  view.draw(visible, selected);
 }
 function choose({ group, tr }) {
   $('tbody tr.picked')?.classList.remove('picked');
   tr.classList.add('picked');
+  view.highlight(selected, group);
   selected = group;
-  view.draw(visible, selected);
+}
+function refreshNC(changed) {
+  updateTotals();
+  const sort = sorts[bom ? 'bom' : 'points'];
+  if (['nc', 'count', 'sides'].includes(sort?.key)) {
+    const focused = document.activeElement;
+    const part = focused.closest('tbody tr')?.firstPart;
+    const sortKey = focused.dataset.sort;
+    render();
+    if (part) rowByPart.get(part)?.tr.querySelector('input').focus({ preventScroll: true });
+    if (sortKey) $(`[data-sort="${sortKey}"]`).focus({ preventScroll: true });
+    return;
+  }
+  // Undo may span several visible rows after switching tabs or filters.
+  const entries = new Set(changed.map(row => rowByPart.get(row)));
+  for (const entry of entries) {
+    if (entry) updateRowNC(entry);
+  }
+  view.draw(matched, selected);
+  updateSelectionTotals();
+}
+function toggleNC(group) {
+  historyNC.toggle(group);
+  refreshNC(group);
+}
+function updateRowNC({ group, tr }) {
+  const { count, top, all, mixed } = ncSummary(group);
+  tr.classList.toggle('is-nc', all);
+  const box = tr.querySelector('input');
+  box.checked = all;
+  box.indeterminate = mixed;
+  if (!bom) return;
+  const [, , , quantity, sides, refs] = tr.cells;
+  quantity.title = quantity.textContent = count === group.length ? count : `${count}/${group.length}`;
+  sides.title = sides.textContent = top + ' / ' + (count - top);
+  refs.replaceChildren();
+  renderRefs(refs, group);
+}
+function renderRefs(cell, group) {
+  cell.className = 'refs';
+  group.forEach((row, i) => {
+    if (i) cell.append(', ');
+    const ref = document.createElement(row.nc ? 's' : 'span');
+    ref.textContent = row.ref;
+    cell.append(ref);
+  });
 }
 function render() {
   const q = $('#query').value.trim().toLowerCase();
@@ -121,50 +169,28 @@ function render() {
       (!side || side === r.layer) &&
       [r.ref, r.value, r.pkg, r.part].some((s) => s.toLowerCase().includes(q)),
   );
-  visible = bom ? placements(matched) : matched;
   const sort = sorts[bom ? 'bom' : 'points'];
-  const groups = sortedGroups(bom ? materials(visible) : visible.map((r) => [r]), sort);
-  view.draw(visible, selected);
+  const groups = sortedGroups(bom ? materials(matched) : matched.map((r) => [r]), sort);
+  view.draw(matched, selected);
   renderHeader(sort);
   const fragment = document.createDocumentFragment();
   rowByPart.clear();
   for (const g of groups) {
-    const r = g[0],
-      top = g.filter((x) => x.layer === 'Top').length;
+    const r = g[0];
     const tr = document.createElement('tr');
+    tr.firstPart = r;
     if (selected.includes(r)) tr.className = 'picked';
-    if (!bom) {
-      tr.classList.toggle('is-nc', r.nc);
-      const cell = tr.insertCell();
-      cell.className = 'nc-cell';
-      const box = document.createElement('input');
-      box.type = 'checkbox';
-      box.checked = r.nc;
-      box.title = '勾选后不参与贴片、物料统计和导出';
-      box.setAttribute('aria-label', r.ref + ' 不贴片');
-      cell.onclick = (event) => event.stopPropagation();
-      box.onchange = () => {
-        r.nc = box.checked;
-        updateTotals();
-        if (sort?.key === 'nc') {
-          render();
-          rowByPart.get(r).tr.querySelector('input').focus({ preventScroll: true });
-        } else {
-          tr.classList.toggle('is-nc', r.nc);
-          view.draw(visible, selected);
-          updateSelectionTotals();
-        }
-      };
-      cell.append(box);
-    }
+    const ncCell = tr.insertCell();
+    ncCell.className = 'nc-cell';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.title = bom ? `切换当前筛选中该物料的 ${g.length} 个器件的 NC 状态` : '勾选后不参与贴片和导出';
+    box.setAttribute('aria-label', (bom ? g.map(x => x.ref).join(', ') : r.ref) + ' 不贴片');
+    ncCell.onclick = (event) => event.stopPropagation();
+    box.onchange = () => toggleNC(g);
+    ncCell.append(box);
     const values = bom
-      ? [
-          r.value,
-          r.pkg,
-          g.length,
-          top + ' / ' + (g.length - top),
-          g.map((x) => x.ref).join(', '),
-        ]
+      ? [r.value, r.pkg]
       : [
           r.ref,
           r.value,
@@ -182,7 +208,13 @@ function render() {
         : cell.textContent;
       if (!bom && i === 6) cell.className = r.layer.toLowerCase();
     });
+    if (bom) {
+      tr.insertCell(); // 待贴数量
+      tr.insertCell(); // 顶 / 底
+      tr.insertCell(); // 位号
+    }
     const entry = { group: g, tr };
+    updateRowNC(entry);
     for (const part of g) rowByPart.set(part, entry);
     tr.onmouseenter = () => view.hover(g, true);
     tr.onmouseleave = () => view.hover(g, false);
@@ -197,7 +229,7 @@ function render() {
   }
   $('tbody').replaceChildren(fragment);
   if (!groups.length) {
-    const message = bom ? '当前筛选下没有待贴物料' : '没有匹配的器件';
+    const message = '没有匹配的器件';
     $('tbody').innerHTML = `<tr><td colspan="${bom ? bomColumns.length : pointColumns.length}">${message}</td></tr>`;
   }
   updateSelectionTotals();
@@ -206,7 +238,7 @@ function updateSelectionTotals() {
   const active = placements(matched);
   const kinds = materials(active).length;
   const skipped = matched.length - active.length;
-  set('count', bom ? `共 ${kinds} 种物料` : `共 ${visible.length} 个器件 · NC ${skipped} 个`);
+  set('count', bom ? `待贴 ${kinds} / 共 ${materials(matched).length} 种物料` : `共 ${matched.length} 个器件 · NC ${skipped} 个`);
   set('state', `当前 ${active.length} 个贴片点 · ${kinds} 种物料`);
   $('#save').disabled = $('#export').disabled = !active.length;
 }
@@ -222,6 +254,7 @@ function reset() {
 }
 function load(data, file, sample = false) {
   rows = data;
+  historyNC = ncHistory();
   originalNC = rows.map(row => row.nc);
   sorts.points = sorts.bom = null;
   name = file;
@@ -282,7 +315,20 @@ $('#labels').onclick = (e) =>
   togglePreview(e.currentTarget, !$('#board').classList.toggle('hide'), '位号');
 $('#expand').onclick = () => $('#preview').classList.toggle('full');
 document.onkeydown = (e) => {
-  if (e.key !== 'Escape' || dialog.open || e.target === $('#query')) return;
+  if (dialog.open || e.isComposing || e.target === $('#query') || e.target.isContentEditable) return;
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
+    e.preventDefault();
+    const changed = !e.repeat && historyNC.undo();
+    if (changed) refreshNC(changed);
+    return;
+  }
+  if (e.key === ' ' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+    if (!selected.length || e.target.closest('input, button, select, textarea')) return;
+    e.preventDefault();
+    if (!e.repeat) toggleNC(selected);
+    return;
+  }
+  if (e.key !== 'Escape') return;
   if ($('#preview').classList.contains('full')) $('#preview').classList.remove('full');
   else clearSelection();
 };

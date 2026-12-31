@@ -44,6 +44,7 @@ test('focus leaves visible parts in place and centers clipped selections without
   t.after(() => { delete globalThis.document; });
   const svg = {
     clientWidth: 600, clientHeight: 450,
+    querySelector() { return null; },
     setAttribute(key, value) { this[key] = value; },
   };
   const view = boardView(svg, () => {});
@@ -103,8 +104,10 @@ test('estimated board stays fixed across filters and keeps NC and selection dist
   view.load(rows);
   view.draw(rows, [rows.find(r => r.nc)]);
   assert.equal(svg.innerHTML.match(/data-index=/g).length, rows.length);
-  assert.equal(svg.innerHTML.match(/class="strike"/g).length, rows.filter(r => r.nc).length);
-  assert.match(svg.innerHTML, /class="nc highlight"/);
+  assert.equal(svg.innerHTML.match(/fill="url\(#nc-hatch\)"/g).length, rows.filter(r => r.nc).length);
+  assert.match(svg.innerHTML, /<pattern id="nc-hatch" patternUnits="userSpaceOnUse"/);
+  assert.match(svg.innerHTML, /class="top nc highlight"/);
+  assert.match(svg.innerHTML, /class="bottom nc "/);
   assert.doesNotMatch(svg.innerHTML, /<path|<circle/);
   const board = svg.innerHTML.match(/<rect class="pcb"[^>]*>/)[0];
   for (const filtered of [rows.slice(0, 1), []]) {
@@ -114,10 +117,10 @@ test('estimated board stays fixed across filters and keeps NC and selection dist
   }
 });
 
-test('unknown footprints use a centered marker and conditional legend', (t) => {
-  const legend = {};
+test('unknown footprints use a centered marker and persistent legend', (t) => {
+  const legend = { hidden: false, icon: {} };
   globalThis.document = {
-    querySelector: key => key === '#unknown-legend' ? legend : {},
+    querySelector: key => key === '#unknown-legend svg' ? legend.icon : key === '#unknown-legend' ? legend : {},
   };
   t.after(() => { delete globalThis.document; });
   const svg = { setAttribute() {} };
@@ -132,14 +135,14 @@ test('unknown footprints use a centered marker and conditional legend', (t) => {
   assert.match(svg.innerHTML, /class="placeholder".*width="2" height="1"/);
   const pattern = svg.innerHTML.match(/stroke-dasharray="([^"]+)"/)[1];
   assert.equal(pattern.split(' ').length, 4);
-  assert.ok(legend.innerHTML.includes(pattern));
+  assert.ok(legend.icon.innerHTML.includes(pattern));
   assert.match(svg.innerHTML, /<circle r=/);
   assert.doesNotMatch(svg.innerHTML, /本体约/);
   part.nc = true;
   view.draw([part], [part]);
-  assert.match(svg.innerHTML, /class="nc highlight"/);
-  assert.match(svg.innerHTML, /class="strike"/);
+  assert.match(svg.innerHTML, /class="top nc highlight"/);
+  assert.match(svg.innerHTML, /fill="url\(#nc-hatch\)"/);
   view.draw([known], []);
-  assert.equal(legend.hidden, true);
+  assert.equal(legend.hidden, false);
   assert.doesNotMatch(svg.innerHTML, /placeholder/);
 });

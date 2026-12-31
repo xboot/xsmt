@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { nextSort, sortedGroups } from '../src/sort.js';
 import { demo } from '../src/demo.js';
-import { csv, materials, split } from '../src/data.js';
+import { csv, materials, placements, split } from '../src/data.js';
 
 test('natural reference order, descending and restore across pages', () => {
   const groups = Array.from({ length: 22 }, (_, i) => [{ ref: 'R' + (22 - i) }]);
@@ -30,8 +30,8 @@ test('numeric sort uses raw coordinates, preserves ties and export order', () =>
 test('BOM quantities and side pairs use numeric ordering', () => {
   const rows = demo();
   const groups = materials(rows);
-  const counts = sortedGroups(groups, nextSort(null, 'count')).map(g => g.length);
-  assert.deepEqual(counts, groups.map(g => g.length).sort((a, b) => a - b));
+  const counts = sortedGroups(groups, nextSort(null, 'count')).map(g => placements(g).length);
+  assert.deepEqual(counts, groups.map(g => placements(g).length).sort((a, b) => a - b));
   const top = { layer: 'Top' }, bottom = { layer: 'Bottom' };
   const pairs = [[top, top], [top, bottom, bottom], [top, bottom]];
   assert.deepEqual(sortedGroups(pairs, nextSort(null, 'sides')), [pairs[2], pairs[1], pairs[0]]);

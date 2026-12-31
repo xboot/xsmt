@@ -82,21 +82,22 @@ function component(r, i, active, size, placeLabel) {
   const font = inside ? Math.min(1.5, boxHeight * 0.53, Math.min(boxWidth, width) / (r.ref.length * 0.75)) : 0.76;
   const position = inside ? [0, font * 0.34] : placeLabel(r, size);
   const [labelX, labelY] = position ?? [0, -boxHeight / 2 - 0.24];
-  const label = !position && !active ? '' :
-    `<text class="silk" text-anchor="middle" x="${labelX}" y="${labelY}" font-size="${font}">${ref}</text>`;
+  const label = `<text class="silk${position ? '' : ' crowded'}" text-anchor="middle" x="${labelX}" y="${labelY}" font-size="${font}">${ref}</text>`;
   const status = (r.layer === 'Top' ? '顶层' : '底层') + (r.nc ? ' · NC' : '');
   const details = [r.ref, r.value, r.pkg, status, dimensions].filter(Boolean).join(' · ')
     .replaceAll('&', '&amp;').replaceAll('<', '&lt;');
-  const mark = r.nc
-    ? `<line class="strike" x1="${-boxWidth / 2}" y1="${boxHeight / 2}" x2="${boxWidth / 2}" y2="${-boxHeight / 2}"/>`
-    : '';
-  return `<g data-index="${i}" class="${r.nc ? 'nc' : r.layer.toLowerCase()} ${active ? 'highlight' : ''}" transform="translate(${r.x} ${-r.y})">
+  return `<g data-index="${i}" class="${r.layer.toLowerCase()}${r.nc ? ' nc' : ''} ${active ? 'highlight' : ''}" transform="translate(${r.x} ${-r.y})">
     <title>${details}&#10;X ${r.x} mm · Y ${r.y} mm · ${r.angle}°</title>
     <g transform="rotate(${-rotation})">${footprint(size)}</g>
-    ${mark}${label}
-    <rect class="outline" x="${-boxWidth / 2 - 0.26}" y="${-boxHeight / 2 - 0.26}" width="${boxWidth + 0.52}" height="${boxHeight + 0.52}" rx=".2" fill="none" vector-effect="non-scaling-stroke"/>
+    <rect class="outline" x="${-boxWidth / 2 - 0.26}" y="${-boxHeight / 2 - 0.26}" width="${boxWidth + 0.52}" height="${boxHeight + 0.52}" rx=".2" fill="${r.nc ? 'url(#nc-hatch)' : 'none'}" vector-effect="non-scaling-stroke"/>
+    ${label}
   </g>`;
 }
+
+const hatch = `<defs><pattern id="nc-hatch" patternUnits="userSpaceOnUse" width="6.4" height="6.4">
+  <rect width="6.4" height="6.4" fill-opacity=".11"/>
+  <rect width="1.4" height="6.4" fill-opacity=".84"/>
+</pattern></defs>`;
 
 export function boardView(svg, select) {
   const sizes = new WeakMap();
@@ -109,12 +110,21 @@ export function boardView(svg, select) {
     substrate,
     parts = [];
   const scale = document.querySelector('#scale');
-  const unknownLegend = document.querySelector('#unknown-legend');
-  unknownLegend.innerHTML = `<svg viewBox="-1.1 -.6 2.2 1.2" aria-hidden="true">${footprint(footprintSize(''))}</svg>未知尺寸`;
+  document.querySelector('#unknown-legend svg').innerHTML = footprint(footprintSize(''));
+  // Keep the hatch legible at any zoom, including fullscreen and window resizes.
+  function updateHatch() {
+    if (!box || !svg.clientWidth || !svg.clientHeight) return;
+    const pixelsPerMm = zoom * Math.min(svg.clientWidth / box.w, svg.clientHeight / box.h);
+    const spacing = Math.min(6.4, Math.max(4, pixelsPerMm * 0.25));
+    svg.querySelector('#nc-hatch')?.setAttribute('patternTransform',
+      `rotate(45) scale(${spacing / (6.4 * pixelsPerMm)})`);
+  }
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(updateHatch).observe(svg);
   function fit() {
     zoom = 1;
     dx = dy = 0;
     update();
+    updateHatch();
   }
   function update() {
     if (!box) return;
@@ -143,6 +153,7 @@ export function boardView(svg, select) {
       dy += (p.y - box.cy - dy) * (1 - old / zoom);
     }
     update();
+    updateHatch();
   }
   svg.onwheel = (e) => {
     e.preventDefault();
@@ -227,24 +238,31 @@ export function boardView(svg, select) {
     };
     fit();
   }
-  function hover(group, enabled) {
+  function mark(group, className, enabled) {
     const nodes = svg.querySelector('.placements').children;
     for (const part of group) {
       const index = indices.get(part);
       if (parts[index] === part)
-        nodes[index].classList.toggle('hovered', enabled);
+        nodes[index].classList.toggle(className, enabled);
     }
   }
   function draw(rows, selected) {
     parts = rows;
     rows.forEach((part, i) => indices.set(part, i));
-    unknownLegend.hidden = !rows.some(part => sizes.get(part).unknown);
     const placeLabel = labelLayout(rows, sizes);
     const active = new Set(selected);
     const components = rows
       .map((r, i) => component(r, i, active.has(r), sizes.get(r), placeLabel))
       .join('');
-    svg.innerHTML = substrate + '<g class="placements">' + components + '</g>';
+    svg.innerHTML = substrate + hatch + '<g class="placements">' + components + '</g>';
+    updateHatch();
   }
-  return { load, draw, focus, fit, hover };
+  function hover(group, enabled) {
+    mark(group, 'hovered', enabled);
+  }
+  function highlight(previous, next) {
+    mark(previous, 'highlight', false);
+    mark(next, 'highlight', true);
+  }
+  return { load, draw, focus, fit, hover, highlight };
 }

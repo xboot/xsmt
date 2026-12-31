@@ -20,7 +20,7 @@ const aliases = {
   y: 'y|midy|centery|posy|ypos|midpointy|y坐标|坐标y|中心y|位置y',
   layer: 'layer|side|层|板层|层别|面|所在层',
   angle: 'rotation|rot|angle|rotate|角度|旋转|旋转角度',
-  nc: 'nc|dnp|dni|不贴|不贴装',
+  dnp: 'dnp|dni|不贴|不贴装',
   mount: 'populate|mounted|mount|贴装|是否贴装|是否贴片|贴片',
   smd: 'smd|是否smd',
   part: 'mpn|partnumber|manufacturerpartnumber|料号|物料编码|物料号|lcscpart#',
@@ -134,11 +134,11 @@ export function inspectCoordinates(text, fallbackUnit = 'mm', fallbackSide = '')
         );
       const nc =
         /^(0|false|no|n|否|非贴片|不贴片|插件|tht)$/i.test(smd) ||
-        marker(get('nc')) ||
+        marker(get('dnp')) ||
         marker(get('mount')) ||
-        (!/^(0|false|no|n|否)$/i.test(get('nc')) &&
+        (!/^(0|false|no|n|否)$/i.test(get('dnp')) &&
           [value, pkg, part, field('Name')].some(marker)) ||
-        /^(1|true|yes|y|是)$/i.test(get('nc')) ||
+        /^(1|true|yes|y|是)$/i.test(get('dnp')) ||
         /^(0|false|no|n|否)$/i.test(get('mount'));
       rows.push({
         ref,
@@ -203,7 +203,6 @@ export function csv(rows, bom = false) {
         'Mid Y(mm)',
         'Rotation',
         'Layer',
-        'NC',
       ];
   if (includePart) header.push('Part Number');
   const data = bom
@@ -227,7 +226,6 @@ export function csv(rows, bom = false) {
         r.y,
         r.angle,
         r.layer,
-        Number(r.nc),
       ]);
   return (
     '\uFEFF' +

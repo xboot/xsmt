@@ -1,3 +1,5 @@
+import { ncSummary } from './nc.js';
+
 const collator = new Intl.Collator('zh-CN', {
   numeric: true,
   sensitivity: 'base',
@@ -9,10 +11,10 @@ export function nextSort(current, key) {
 }
 
 function sortValue(group, key) {
-  if (key === 'count') return group.length;
-  if (key === 'sides') {
-    const top = group.filter(r => r.layer === 'Top').length;
-    return [top, group.length - top];
+  if (['nc', 'count', 'sides'].includes(key)) {
+    const { count, top, all, mixed } = ncSummary(group);
+    if (key === 'nc') return all ? 2 : mixed ? 1 : 0;
+    return key === 'count' ? count : [top, count - top];
   }
   if (key === 'refs') return group.map(r => r.ref).join(', ');
   if (key === 'layer') return group[0].layer === 'Top' ? 0 : 1;

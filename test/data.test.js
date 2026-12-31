@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { parse, inspectCoordinates, split, placements, materials, csv, cplCsv } from '../src/data.js';
 import { demo } from '../src/demo.js';
 
-test('demo roundtrip including bottom, angles and NC', () => {
-  assert.deepEqual(parse(csv(demo())), demo());
+test('mounted coordinates roundtrip including bottom and angles', () => {
+  const active = placements(demo());
+  assert.deepEqual(parse(csv(active)), active);
 });
 test('KiCad whitespace POS and inches', () => {
   const [r] = parse(
@@ -59,7 +60,7 @@ test('split without losses or repeated materials', () => {
   }
   assert.throws(() => split(rows, 'count', 0));
 });
-test('NC flag and explicit review survive reimport', () => {
+test('export respects manual NC edits and reimport detects value markers again', () => {
   const rows = parse(
     'Designator,Comment,Mid X(mil),Mid Y(mil),Rotation,Layer\nC1,NC,100,100,90,T\nC2,100nF,25,40,0,B',
   );
@@ -67,7 +68,21 @@ test('NC flag and explicit review survive reimport', () => {
   assert.equal(rows[0].x, 2.54);
   rows[0].nc = false;
   rows[1].nc = true;
-  assert.deepEqual(parse(csv(rows)), rows);
+  const exported = csv(placements(rows));
+  assert.equal(exported.trim().split('\r\n')[1], 'C1,NC,,2.54,2.54,90,Top');
+  assert.doesNotMatch(exported, /C2/);
+  assert.equal(parse(exported)[0].nc, true);
+});
+
+test('ignore custom NC column while honoring DNP and value markers', () => {
+  const rows = parse([
+    'Ref,Value,X(mm),Y(mm),Rot,Layer,NC,DNP',
+    'C1,100nF,1,2,0,Top,1,',
+    'C2,NC,1,2,0,Top,0,',
+    'C3,10uF,1,2,0,Top,0,Yes',
+    'C4,NC,1,2,0,Top,1,No',
+  ].join('\n'));
+  assert.deepEqual(rows.map(row => row.nc), [false, true, true, false]);
 });
 
 test('JLC CPL uses centers, initializes NC from SMD, keeps device and all columns', () => {
@@ -113,10 +128,10 @@ test('manual NC choices control placement lists, BOM and all split modes', () =>
   assert.deepEqual(placements(rows), []);
 });
 
-test('coordinate CSV omits MPN and BOM starts with Value without an empty column', () => {
+test('coordinate CSV omits NC and MPN and BOM starts with Value without an empty column', () => {
   const rows = demo().slice(0, 2);
   assert.equal(csv(rows).trim().split('\r\n')[0],
-    'Designator,Value,Footprint,Mid X(mm),Mid Y(mm),Rotation,Layer,NC');
+    'Designator,Value,Footprint,Mid X(mm),Mid Y(mm),Rotation,Layer');
   assert.equal(csv(rows, true).trim(), [
     'Value,Footprint,Top,Bottom,Quantity,Designator',
     'STM32F405,LQFP64,1,0,1,U1',
@@ -136,7 +151,7 @@ test('imported part numbers distinguish BOM entries without changing coordinate 
     '10k,0603,1,1,2,R2 R3,A',
     '10k,0603,1,0,1,R4,B',
   ].join('\r\n'));
-  assert.equal(csv(rows).trim().split('\r\n')[1], 'R2,10k,0603,1,2,0,Top,0');
+  assert.equal(csv(rows).trim().split('\r\n')[1], 'R2,10k,0603,1,2,0,Top');
 });
 
 test('import asks only about missing units and board side', () => {
