@@ -34,3 +34,37 @@ test('preview draws both pin rows and preserves placement data', (t) => {
     assert.equal(svg.innerHTML.match(/rx="0.03"/g).length, pins);
   }
 });
+
+test('focus centers and enlarges each row, fits groups and resets to the board', (t) => {
+  const controls = {};
+  globalThis.document = {
+    querySelector: key => (controls[key] ??= {}),
+  };
+  t.after(() => { delete globalThis.document; });
+  const svg = {
+    clientWidth: 600, clientHeight: 450,
+    setAttribute(key, value) { this[key] = value; },
+  };
+  const view = boardView(svg, () => {});
+  const a = { x: -43, y: -11, angle: 90, pkg: 'R0603' };
+  const b = { x: 35, y: 7, angle: 0, pkg: 'LQFP-44' };
+  view.load([a, b], false);
+  const original = svg.viewBox;
+  const frame = () => svg.viewBox.split(' ').map(Number);
+  const fullWidth = frame()[2];
+  controls['#plus'].onclick();
+  for (const row of [a, b, a]) {
+    view.focus([row]);
+    const [x, y, w, h] = frame();
+    assert.ok(Math.abs(x + w / 2 - row.x) < 1e-8);
+    assert.ok(Math.abs(y + h / 2 + row.y) < 1e-8);
+    assert.ok(w < fullWidth);
+  }
+  view.focus([b, a]);
+  const [x, y, w, h] = frame();
+  assert.ok(x < a.x - 0.4 && x + w > b.x + 6);
+  assert.ok(y < -b.y - 6 && y + h > -a.y + 0.8);
+  controls['#fit'].onclick();
+  assert.equal(svg.viewBox, original);
+  assert.equal(controls['#scale'].textContent, '100%');
+});

@@ -168,7 +168,13 @@ function render() {
         cell.prepend(box);
       }
     });
-    tr.onclick = () => choose(g);
+    tr.onclick = () => {
+      choose(g);
+      view.focus(g);
+      if (window.matchMedia('(max-width: 900px)').matches) {
+        $('#preview').scrollIntoView({ block: 'nearest' });
+      }
+    };
     $('tbody').append(tr);
   }
   if (!groups.length)
@@ -241,12 +247,16 @@ $('#next').onclick = () => {
   $('.scroll').scrollTop = 0;
   choose([]);
 };
-$('#query').oninput = $('#exclude').onchange = $('#smdOnly').onchange = reset;
+function filterChanged() {
+  view.fit();
+  reset();
+}
+$('#query').oninput = $('#exclude').onchange = $('#smdOnly').onchange = filterChanged;
 document.querySelectorAll('[data-side]').forEach(
   (b) =>
     (b.onclick = () => {
       side = b.dataset.side;
-      reset();
+      filterChanged();
     }),
 );
 $('#bom').onclick = () => {
@@ -296,7 +306,7 @@ $('#help').onclick = () => {
     '使用帮助',
     `<p>导入或拖入 CSV、TXT、POS、TSV 坐标文件。支持逗号、制表符、分号和空白分隔。可下载示例查看列格式。</p>
 <p>顶部顶层和底层均含 NC，物料种类排除 NC。按料号、参数和封装组合统计。NC、DNP、DNI 等标识由参数、封装、料号及贴装标记识别，请复核。关闭过滤后可在坐标列表勾选 NC，修改只在本次会话生效。</p>
-<p>点击器件或表格行可联动定位，滚轮缩放，拖动平移。优先按封装标注和常用规格估算外形，尺寸未知时显示圆点。悬停查看尺寸。引脚和板框仅为示意，底层与顶层共用坐标系。</p>
+<p>点击坐标行居中查看器件，点击物料行查看整组器件。点击图中器件定位表格行。滚轮缩放，拖动平移，点击「适应窗口」返回全板。优先按封装标注和常用规格估算外形，尺寸未知时显示圆点。悬停查看尺寸。引脚和板框仅为示意，底层与顶层共用坐标系。</p>
 <p>点击表头可依次切换升序、降序和原顺序。排序仅用于查看，不影响下载或分批顺序。</p>
 <p>表格下载和分割导出均使用所有符合筛选条件的记录，包含搜索条件。上机前请核对设备列格式、原点、方向、角度和底层镜像约定。</p><button class="outline" id="sample">下载示例 CSV</button>`,
   );

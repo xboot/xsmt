@@ -186,22 +186,43 @@ export function boardView(svg, select) {
   document.querySelector('#plus').onclick = () => magnify(1.25);
   document.querySelector('#minus').onclick = () => magnify(0.8);
   document.querySelector('#fit').onclick = fit;
+  function bounds(rows) {
+    return rows.reduce(
+      ([a, b, c, d], r) => {
+        const { boxWidth, boxHeight } = sizes.get(r);
+        return [
+          Math.min(a, r.x - boxWidth / 2),
+          Math.min(b, -r.y - boxHeight / 2),
+          Math.max(c, r.x + boxWidth / 2),
+          Math.max(d, -r.y + boxHeight / 2),
+        ];
+      },
+      [Infinity, Infinity, -Infinity, -Infinity],
+    );
+  }
+
+  function focus(group) {
+    if (!group.length || !box) return;
+    const [left, top, right, bottom] = bounds(group);
+    dx = (left + right) / 2 - box.cx;
+    dy = (top + bottom) / 2 - box.cy;
+
+    // SVG's default meet scaling leaves extra visible space along one axis.
+    const aspect = svg.clientWidth / svg.clientHeight || box.w / box.h;
+    const width = Math.max(box.w, box.h * aspect);
+    const height = Math.max(box.h, box.w / aspect);
+    const margin = group.length === 1 ? 2.6 : 1.35;
+    zoom = Math.min(
+      50,
+      width / Math.max(9, (right - left) * margin + 2),
+      height / Math.max(9, (bottom - top) * margin + 2),
+    );
+    update();
+  }
+
   function load(rows, demo) {
     for (const r of rows) sizes.set(r, footprintSize(r.pkg, r.angle));
-    extent = demo
-      ? [0, -58, 80, 0]
-      : rows.reduce(
-          ([a, b, c, d], r) => {
-            const { boxWidth, boxHeight } = sizes.get(r);
-            return [
-              Math.min(a, r.x - boxWidth / 2),
-              Math.min(b, -r.y - boxHeight / 2),
-              Math.max(c, r.x + boxWidth / 2),
-              Math.max(d, -r.y + boxHeight / 2),
-            ];
-          },
-          [Infinity, Infinity, -Infinity, -Infinity],
-        );
+    extent = demo ? [0, -58, 80, 0] : bounds(rows);
     const [x, y, X, Y] = extent,
       m = demo ? 5 : 6;
     box = {
@@ -225,5 +246,5 @@ export function boardView(svg, select) {
         .map((r, i) => component(r, i, selected.includes(r), sizes.get(r), placeLabel))
         .join('');
   }
-  return { load, draw };
+  return { load, draw, focus, fit };
 }
