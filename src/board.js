@@ -6,10 +6,11 @@ const rect = (x, y, w, h, fill = 'currentColor', radius = 0.1) =>
 function footprint(size) {
   const { length: w, width: h, span, pitch, ic, pins, quad, unknown, diode } = size;
   if (unknown) {
-    return `<rect class="placeholder" x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx=".2"
-      fill="currentColor" fill-opacity=".09" stroke="currentColor" stroke-width=".14"
-      stroke-dasharray=".32 .2" stroke-linecap="round"/>
-      <circle r=".18" fill="currentColor"/>`;
+    // Six dash-dot repeats around the rounded marker, with a dash at each corner.
+    return `<rect class="placeholder" x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx=".16"
+      fill="currentColor" fill-opacity=".09" stroke="currentColor" stroke-width=".13"
+      stroke-dasharray=".414 .262 .016 .262" stroke-dashoffset=".333" stroke-linecap="round"/>
+      <circle r=".15" fill="currentColor"/>`;
   }
   if (!ic) {
     const full = diode ? Math.max(w, span) : w;
@@ -76,7 +77,7 @@ function labelLayout(rows, sizes) {
 function component(r, i, active, size, placeLabel) {
   const { length, width, rotation, boxWidth, boxHeight, unknown, ic } = size;
   const ref = r.ref.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
-  const dimensions = unknown ? '封装尺寸未知，虚线框仅标示位置' : `本体约 ${length} × ${width} mm`;
+  const dimensions = unknown ? '封装尺寸未知，点划线框仅标示位置' : `本体约 ${length} × ${width} mm`;
   const inside = ic && !unknown;
   const font = inside ? Math.min(1.5, boxHeight * 0.53, Math.min(boxWidth, width) / (r.ref.length * 0.75)) : 0.76;
   const position = inside ? [0, font * 0.34] : placeLabel(r, size);
@@ -109,6 +110,7 @@ export function boardView(svg, select) {
     parts = [];
   const scale = document.querySelector('#scale');
   const unknownLegend = document.querySelector('#unknown-legend');
+  unknownLegend.innerHTML = `<svg viewBox="-1.1 -.6 2.2 1.2" aria-hidden="true">${footprint(footprintSize(''))}</svg>尺寸未知`;
   function fit() {
     zoom = 1;
     dx = dy = 0;

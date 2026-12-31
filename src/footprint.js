@@ -35,8 +35,8 @@ export function footprintSize(pkg, angle = 0) {
   const unknown = !(length > 0 && width > 0 && length <= 200 && width <= 200);
   // Marker bounds for preview and label layout only, not physical dimensions.
   if (unknown) {
-    length = 1.6;
-    width = 1.2;
+    length = 2;
+    width = 1;
   }
   const pins = Number(family.match(/(?:QFP|QFN|SOP|SOIC|SOT23)(\d+)$/)?.[1]) || preset?.[4] || 0;
   const span = unknown ? 0 : dimension('LS') || preset?.[2] || 0;

@@ -129,7 +129,11 @@ test('unknown footprints use a centered marker and conditional legend', (t) => {
   assert.equal(legend.hidden, false);
   assert.match(svg.innerHTML, /class="top .*translate\(3 4\)/);
   assert.match(svg.innerHTML, /rotate\(-90\).*<rect class="placeholder"/);
-  assert.match(svg.innerHTML, /stroke-dasharray=.*\n.*<circle/);
+  assert.match(svg.innerHTML, /class="placeholder".*width="2" height="1"/);
+  const pattern = svg.innerHTML.match(/stroke-dasharray="([^"]+)"/)[1];
+  assert.equal(pattern.split(' ').length, 4);
+  assert.ok(legend.innerHTML.includes(pattern));
+  assert.match(svg.innerHTML, /<circle r=/);
   assert.doesNotMatch(svg.innerHTML, /本体约/);
   part.nc = true;
   view.draw([part], [part]);

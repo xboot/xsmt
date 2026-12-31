@@ -391,12 +391,13 @@ td.bottom:before,
   row-gap: 4px;
 }
 .legend #unknown-legend:before {
-  width: 11px;
-  height: 8px;
-  border: 1px dashed currentColor;
-  border-radius: 2px;
-  background: radial-gradient(circle, currentColor 1px, transparent 1.5px);
-  vertical-align: 0;
+  display: none;
+}
+#unknown-legend svg {
+  width: 22px;
+  height: 12px;
+  vertical-align: -2px;
+  margin-right: 5px;
 }
 .legend .nc:before {
   background: linear-gradient(135deg, var(--nc) 42%, var(--bg) 42% 58%, var(--nc) 58%);
