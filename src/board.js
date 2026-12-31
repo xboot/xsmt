@@ -206,17 +206,6 @@ export function boardView(svg, select) {
     const [left, top, right, bottom] = bounds(group);
     dx = (left + right) / 2 - box.cx;
     dy = (top + bottom) / 2 - box.cy;
-
-    // SVG's default meet scaling leaves extra visible space along one axis.
-    const aspect = svg.clientWidth / svg.clientHeight || box.w / box.h;
-    const width = Math.max(box.w, box.h * aspect);
-    const height = Math.max(box.h, box.w / aspect);
-    const margin = group.length === 1 ? 2.6 : 1.35;
-    zoom = Math.min(
-      50,
-      width / Math.max(9, (right - left) * margin + 2),
-      height / Math.max(9, (bottom - top) * margin + 2),
-    );
     update();
   }
 
