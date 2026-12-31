@@ -1,4 +1,4 @@
-.PHONY: deps start check build serve clean distclean help
+.PHONY: deps start check build serve deploy clean distclean help
 
 help:
 	@echo "XSMT"
@@ -8,6 +8,7 @@ help:
 	@echo "  make check     - Check JavaScript source"
 	@echo "  make build     - Build the production website"
 	@echo "  make serve     - Preview the production build"
+	@echo "  make deploy    - Trigger GitHub Pages deployment"
 	@echo "  make clean     - Remove build artifacts"
 	@echo "  make distclean - Remove artifacts and dependencies"
 
@@ -29,6 +30,9 @@ serve: build
 
 clean:
 	rm -rf dist
+
+deploy:
+	gh workflow run deploy.yml
 
 distclean: clean
 	rm -rf node_modules

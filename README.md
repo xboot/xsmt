@@ -29,3 +29,9 @@ make start
 make check
 make build
 ```
+
+## 发布
+
+[打开 XSMT](https://xsmt.xboot.org/)
+
+推送到 `main` 后，GitHub Actions 自动执行检查、构建并将 `dist/` 发布至 GitHub Pages。也可以在登录 GitHub CLI 后运行 `make deploy` 手动触发。
