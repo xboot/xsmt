@@ -1,6 +1,5 @@
 import {
   createIcons,
-  CircleHelp,
   Sun,
   Upload,
   Download,
@@ -29,7 +28,6 @@ import { demo } from './demo.js';
 import { boardView } from './board.js';
 createIcons({
   icons: {
-    CircleHelp,
     Sun,
     Upload,
     Download,
@@ -97,11 +95,18 @@ $('thead').onclick = (event) => {
 
 const rowByPart = new Map();
 const view = boardView($('#board'), (part) => {
+  if (!part) return clearSelection();
   const entry = rowByPart.get(part);
   if (!entry) return;
   choose(entry);
   entry.tr.scrollIntoView({ block: 'nearest' });
 });
+function clearSelection() {
+  if (!selected.length) return;
+  selected = [];
+  $('tbody tr.picked')?.classList.remove('picked');
+  view.draw(visible, selected);
+}
 function choose({ group, tr }) {
   $('tbody tr.picked')?.classList.remove('picked');
   tr.classList.add('picked');
@@ -177,6 +182,8 @@ function render() {
     });
     const entry = { group: g, tr };
     for (const part of g) rowByPart.set(part, entry);
+    tr.onmouseenter = () => view.hover(g, true);
+    tr.onmouseleave = () => view.hover(g, false);
     tr.onclick = () => {
       choose(entry);
       view.focus(g);
@@ -222,13 +229,13 @@ function load(data, file, sample = false) {
     'meta',
     (sample ? '示例文件' : rows[0].cpl ? '嘉立创 CPL' : '本地文件') +
       '  ·  mm  ·  ' +
-      (sample ? '80 × 58 mm' : rows[0].cpl ? '非贴片 ' + rows.filter(r => !r.smd).length : '坐标预览'),
+      (rows[0].cpl ? '非贴片 ' + rows.filter(r => !r.smd).length : '坐标预览'),
   );
   updateTotals();
   side = '';
   bom = false;
   $('#query').value = '';
-  view.load(rows, sample);
+  view.load(rows);
   reset();
 }
 function updateTotals() {
@@ -259,19 +266,20 @@ $('#points').onclick = () => {
   bom = false;
   reset();
 };
+function togglePreview(button, enabled, label) {
+  button.classList.toggle('active', enabled);
+  button.setAttribute('aria-pressed', String(enabled));
+  button.title = (enabled ? '隐藏' : '显示') + label;
+}
 $('#grid').onclick = (e) =>
-  e.currentTarget.classList.toggle(
-    'active',
-    $('#stage').classList.toggle('grid'),
-  );
+  togglePreview(e.currentTarget, $('#stage').classList.toggle('grid'), '网格');
 $('#labels').onclick = (e) =>
-  e.currentTarget.classList.toggle(
-    'active',
-    !$('#board').classList.toggle('hide'),
-  );
+  togglePreview(e.currentTarget, !$('#board').classList.toggle('hide'), '位号');
 $('#expand').onclick = () => $('#preview').classList.toggle('full');
 document.onkeydown = (e) => {
-  if (e.key === 'Escape') $('#preview').classList.remove('full');
+  if (e.key !== 'Escape' || dialog.open || e.target === $('#query')) return;
+  if ($('#preview').classList.contains('full')) $('#preview').classList.remove('full');
+  else clearSelection();
 };
 try {
   document.body.classList.toggle('day', localStorage.theme === 'day');
@@ -293,25 +301,15 @@ function modal(title, html) {
   dialog.showModal();
 }
 $('#close').onclick = () => dialog.close();
-$('#help').onclick = () => {
-  modal(
-    '使用帮助',
-    `<p>导入或拖入 CSV、TXT、POS、TSV 坐标文件。支持逗号、制表符、分号和空白分隔。可下载示例查看列格式。</p>
-<p>顶部顶层和底层均含 NC，物料种类排除 NC。按料号、参数和封装组合统计。导入时自动勾选非贴片和标记为不贴装的器件。坐标列表左侧勾选 NC 后整行变灰，不参与贴片、物料统计或导出。取消勾选即可恢复。修改只在本次会话生效。</p>
-<p>点击坐标行或物料行时，若所选器件都在预览范围内，只高亮显示；若有器件超出边界，则居中显示选区，保留当前缩放比例。点击图中器件定位表格行。滚轮缩放，拖动平移，点击「适应窗口」返回全板。优先按封装标注和常用规格估算外形，尺寸未知时显示圆点。悬停查看尺寸。引脚和板框仅为示意，底层与顶层共用坐标系。</p>
-<p>点击表头可依次切换升序、降序和原顺序。排序仅用于查看，不影响下载或分批顺序。</p>
-<p>表格下载和分割导出均使用符合筛选条件且未勾选 NC 的记录，包含搜索条件。上机前请核对设备列格式、原点、方向、角度和底层镜像约定。</p><button class="outline" id="sample">下载示例 CSV</button>`,
-  );
-  $('#sample').onclick = () => download('XSMT-demo.csv', csv(demo()));
-};
 function openFile(file) {
   modal(
     '导入坐标',
     `<label class="drop"><input id="file" type="file" accept=".csv,.tsv,.pos,.txt,.mnt,.mnb"><strong id="chosen">点击选择或拖入坐标文件</strong>CSV / TSV / POS / TXT</label>
   <label>无单位时使用<select id="unit"><option>mm</option><option>mil</option></select></label>
   <label>缺少板面列时<select id="side"><option value="">提示错误</option><option value="Top">顶层</option><option value="Bottom">底层</option></select></label>
-  <p>必填列为位号、X、Y 和角度。自动识别 UTF-8 或 GB18030。导入成功后替换当前数据。</p><button class="primary" id="read">确认导入</button>`,
+  <p>必填列为位号、X、Y 和角度。自动识别 UTF-8 或 GB18030。导入成功后替换当前数据。</p><div class="import-actions"><button id="sample">下载示例 CSV</button><button class="primary" id="read">确认导入</button></div>`,
   );
+  $('#sample').onclick = () => download('XSMT-demo.csv', csv(demo()));
   if (file) set('chosen', file.name);
   $('#file').onchange = (e) => {
     file = e.target.files[0];

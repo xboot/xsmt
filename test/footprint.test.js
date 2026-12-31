@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { footprintSize } from '../src/footprint.js';
 import { boardView } from '../src/board.js';
+import { demo } from '../src/demo.js';
 
 test('explicit body and lead dimensions override family defaults', () => {
   const q = footprintSize('LQFP-64_L14-W14-P0.8-LS16');
@@ -28,7 +29,7 @@ test('preview draws both pin rows and preserves placement data', (t) => {
   const view = boardView(svg, () => {});
   for (const [pkg, pins] of [['SOT-23-5_L3-W1.6-P0.95-LS2.8', 5], ['SOIC-8', 8], ['LQFP-44', 44]]) {
     const row = Object.freeze({ pkg, ref: 'U9', x: 5, y: -3, layer: 'Bottom', angle: 90 });
-    view.load([row], false);
+    view.load([row]);
     view.draw([row], []);
     assert.match(svg.innerHTML, /translate\(5 3\)/);
     assert.equal(svg.innerHTML.match(/rx="0.03"/g).length, pins);
@@ -50,7 +51,7 @@ test('focus leaves visible parts in place and centers clipped selections without
   const b = { x: 35, y: 7, angle: 0, pkg: 'LQFP-44' };
   const frame = () => svg.viewBox.split(' ').map(Number);
   const c = { x: 20, y: 14, angle: 0, pkg: 'R0603' };
-  view.load([a, b, c], false);
+  view.load([a, b, c]);
   const original = svg.viewBox;
   for (const group of [[a], [b], [a, c]]) {
     view.focus(group);
@@ -91,4 +92,20 @@ test('focus leaves visible parts in place and centers clipped selections without
   controls['#fit'].onclick();
   assert.equal(svg.viewBox, original);
   assert.equal(controls['#scale'].textContent, '100%');
+});
+
+test('the sample shows only placements and keeps NC and selection distinct', (t) => {
+  globalThis.document = { querySelector: () => ({}) };
+  t.after(() => { delete globalThis.document; });
+  const svg = { setAttribute() {} };
+  const view = boardView(svg, () => {});
+  const rows = demo();
+  view.load(rows);
+  view.draw(rows, [rows.find(r => r.nc)]);
+  assert.equal(svg.innerHTML.match(/data-index=/g).length, rows.length);
+  assert.equal(svg.innerHTML.match(/class="strike"/g).length, rows.filter(r => r.nc).length);
+  assert.match(svg.innerHTML, /class="nc highlight"/);
+  assert.doesNotMatch(svg.innerHTML, /<path|<circle/);
+  view.draw([], []);
+  assert.equal(svg.innerHTML, '');
 });

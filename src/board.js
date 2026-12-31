@@ -10,8 +10,8 @@ function footprint(size) {
     const full = diode ? Math.max(w, span) : w;
     return (
       rect(-full / 2, -h / 2, full, h) +
-      rect(-w * 0.26, -h / 2, w * 0.52, h, '#132d2d') +
-      rect(-w * 0.18, -h * 0.4, w * 0.36, h * 0.8, '#34534c')
+      rect(-w * 0.26, -h / 2, w * 0.52, h, 'var(--bg)') +
+      rect(-w * 0.18, -h * 0.4, w * 0.36, h * 0.8, 'var(--body-fill)')
     );
   }
   const sides = quad ? 4 : 2;
@@ -31,7 +31,7 @@ function footprint(size) {
   });
   const edge = Math.min(0.16, w / 12, h / 12);
   return leads + rect(-w / 2, -h / 2, w, h, 'currentColor', edge) +
-    rect(-w / 2 + edge, -h / 2 + edge, w - 2 * edge, h - 2 * edge, '#0a1a1c', edge);
+    rect(-w / 2 + edge, -h / 2 + edge, w - 2 * edge, h - 2 * edge, 'var(--body-fill)', edge);
 }
 
 // Keep a spatial index of bodies and place external labels in available gaps.
@@ -76,48 +76,28 @@ function component(r, i, active, size, placeLabel) {
   const labelY = inside ? font * 0.34 : placeLabel(r, size);
   const label = labelY === null && !active ? '' :
     `<text class="silk" text-anchor="middle" y="${labelY ?? -boxHeight / 2 - 0.24}" font-size="${font}">${ref}</text>`;
-  const selection = active ?
-    `<rect x="${-boxWidth / 2 - 0.24}" y="${-boxHeight / 2 - 0.24}" width="${boxWidth + 0.48}" height="${boxHeight + 0.48}" rx=".2" stroke="#fff" fill="none" stroke-width=".14"/>` : '';
-  return `<g data-index="${i}" class="${r.nc ? 'nc' : r.layer.toLowerCase()} ${active ? 'highlight' : ''}" transform="translate(${r.x} ${-r.y})"><title>${ref} · ${dimensions}</title>
+  const status = (r.layer === 'Top' ? '顶层' : '底层') + (r.nc ? ' · NC' : '');
+  const details = [r.ref, r.value, r.pkg, status, dimensions].filter(Boolean).join(' · ')
+    .replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+  const mark = r.nc
+    ? `<line class="strike" x1="${-boxWidth / 2}" y1="${boxHeight / 2}" x2="${boxWidth / 2}" y2="${-boxHeight / 2}"/>`
+    : '';
+  return `<g data-index="${i}" class="${r.nc ? 'nc' : r.layer.toLowerCase()} ${active ? 'highlight' : ''}" transform="translate(${r.x} ${-r.y})">
+    <title>${details}&#10;X ${r.x} mm · Y ${r.y} mm · ${r.angle}°</title>
     <g transform="rotate(${-rotation})">${footprint(size)}</g>
-    ${label}
-    ${selection}</g>`;
+    ${mark}${label}
+    <rect class="outline" x="${-boxWidth / 2 - 0.26}" y="${-boxHeight / 2 - 0.26}" width="${boxWidth + 0.52}" height="${boxHeight + 0.52}" rx=".2" fill="none" vector-effect="non-scaling-stroke"/>
+  </g>`;
 }
-function artwork() {
-  const holes = repeat(
-    4,
-    (i) =>
-      `<circle cx="${i % 2 ? 76 : 4}" cy="${i < 2 ? 4 : 54}" r="2" fill="#071815" stroke="#8eaf91" stroke-width=".65"/>`,
-  );
-  const headers = repeat(2, (j) =>
-    repeat(
-      24,
-      (i) =>
-        `<circle cx="${10.1 + i * 2.6}" cy="${j ? 54 : 4}" r=".82" fill="#081c1a" stroke="#c5ae68" stroke-width=".4"/>`,
-    ),
-  );
-  const traces = repeat(
-    4,
-    (j) =>
-      `<g transform="translate(40 29) scale(${j % 2 ? -1 : 1} ${j > 1 ? -1 : 1})">${repeat(12, (i) => `<path d="M ${i * 0.85 - 5} 7 v${2 + i * 0.4} l${i - 5} ${Math.abs(i - 5)} V25 M7 ${i * 0.85 - 5} h${4 + i * 0.34} l${Math.abs(i - 6)} ${i - 6} H32"/>`)}</g>`,
-  );
-  return (
-    rect(0, 0, 80, 58, '#10332e', 2.2) +
-    '<rect x=".1" y=".1" width="79.8" height="57.8" rx="2.1" stroke="#498875" stroke-width=".22" fill="none"/><g stroke="#235248" fill="none" stroke-width=".16">' +
-    traces +
-    '</g>' +
-    headers +
-    holes
-  );
-}
+
 export function boardView(svg, select) {
   const sizes = new WeakMap();
+  const indices = new WeakMap();
   let zoom = 1,
     dx = 0,
     dy = 0,
     drag,
     box,
-    extent,
     parts = [];
   const scale = document.querySelector('#scale');
   function fit() {
@@ -179,8 +159,8 @@ export function boardView(svg, select) {
   };
   svg.onpointercancel = () => (drag = null);
   svg.onpointerup = (e) => {
-    if (drag?.target && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4)
-      select(parts[drag.target.dataset.index]);
+    if (drag && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4)
+      select(drag.target ? parts[drag.target.dataset.index] : null);
     drag = null;
   };
   document.querySelector('#plus').onclick = () => magnify(1.25);
@@ -220,31 +200,32 @@ export function boardView(svg, select) {
     update();
   }
 
-  function load(rows, demo) {
+  function load(rows) {
     for (const r of rows) sizes.set(r, footprintSize(r.pkg, r.angle));
-    extent = demo ? [0, -58, 80, 0] : bounds(rows);
-    const [x, y, X, Y] = extent,
-      m = demo ? 5 : 6;
+    const [x, y, X, Y] = bounds(rows);
     box = {
       cx: (x + X) / 2,
       cy: (y + Y) / 2,
-      w: X - x + 2 * m,
-      h: Y - y + 2 * m,
-      demo,
+      w: X - x + 12,
+      h: Y - y + 12,
     };
     fit();
   }
+  function hover(group, enabled) {
+    for (const part of group) {
+      const index = indices.get(part);
+      if (parts[index] === part)
+        svg.children[index].classList.toggle('hovered', enabled);
+    }
+  }
   function draw(rows, selected) {
     parts = rows;
+    rows.forEach((part, i) => indices.set(part, i));
     const placeLabel = labelLayout(rows, sizes);
-    const [x, y, X, Y] = extent;
-    svg.innerHTML =
-      (box.demo
-        ? '<g transform="translate(0 -58)">' + artwork() + '</g>'
-        : rect(x - 3, y - 3, X - x + 6, Y - y + 6, '#10332e', 1)) +
-      rows
-        .map((r, i) => component(r, i, selected.includes(r), sizes.get(r), placeLabel))
-        .join('');
+    const active = new Set(selected);
+    svg.innerHTML = rows
+      .map((r, i) => component(r, i, active.has(r), sizes.get(r), placeLabel))
+      .join('');
   }
-  return { load, draw, focus, fit };
+  return { load, draw, focus, fit, hover };
 }

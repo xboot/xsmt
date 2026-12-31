@@ -9,9 +9,9 @@ body {
   --fg: #e7ecee;
   --muted: #97a2ab;
   --accent: #c0ef70;
-  --top: #65e4bc;
-  --bottom: #ac9afb;
-  --nc: #f2b463;
+  --top: #ff897d;
+  --bottom: #67caff;
+  --nc: #939da8;
   --grid: #293036;
   color-scheme: dark;
   background: var(--bg);
@@ -34,9 +34,9 @@ body.day {
   --fg: #1a2225;
   --muted: #61717a;
   --accent: #4c7811;
-  --top: #04785f;
-  --bottom: #7455c8;
-  --nc: #ab6213;
+  --top: #b33832;
+  --bottom: #006da3;
+  --nc: #65717d;
   --grid: #ced8da;
   color-scheme: light;
 }
@@ -280,23 +280,39 @@ h2 {
   cursor: grabbing;
 }
 #board g[data-index] {
-  --top: #68e4ba;
-  --bottom: #ba9bff;
-  --nc: #ffb353;
+  --body-fill: color-mix(in srgb, var(--tone) 20%, var(--bg));
   color: var(--tone);
   cursor: pointer;
 }
-#board g[data-index]:hover,
-#board g.highlight {
-  color: #fff;
-  filter: drop-shadow(0 0 0.32px #fff);
+#board .outline {
+  pointer-events: none;
+  stroke-width: 1.5px;
+}
+#board g[data-index]:hover .outline,
+#board g.hovered .outline {
+  stroke: var(--fg);
+}
+#board g.highlight .outline {
+  stroke: var(--accent);
+  stroke-width: 2px;
+}
+#board .strike {
+  stroke: var(--fg);
+  stroke-width: 0.16;
+  stroke-linecap: round;
 }
 .silk {
-  fill: #d5eae2;
+  fill: var(--fg);
   font-family: monospace;
   paint-order: stroke;
-  stroke: #10332e;
-  stroke-width: 0.2;
+  stroke: var(--bg);
+  stroke-width: 0.17;
+}
+#board .nc .silk {
+  fill: var(--nc);
+}
+#board .highlight .silk {
+  fill: var(--accent);
 }
 .hide .silk {
   display: none;
@@ -357,6 +373,9 @@ td.bottom:before,
   border-radius: 50%;
   margin-right: 6px;
   vertical-align: 1px;
+}
+.legend .nc:before {
+  background: linear-gradient(135deg, var(--nc) 42%, var(--bg) 42% 58%, var(--nc) 58%);
 }
 .tabs {
   gap: 24px;
@@ -466,7 +485,7 @@ td.bottom {
 }
 tbody tr.is-nc td {
   color: var(--muted);
-  --tone: var(--muted);
+  --tone: var(--nc);
   background: color-mix(in srgb, var(--muted) 9%, transparent);
 }
 td.nc-cell {
@@ -492,6 +511,9 @@ tbody tr {
 }
 tbody tr:hover {
   background: var(--raised);
+}
+tr.picked td:first-child {
+  box-shadow: inset 3px 0 var(--accent);
 }
 tr.picked {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
@@ -521,6 +543,11 @@ dialog::backdrop {
 #content {
   padding: 20px;
   line-height: 1.7;
+}
+.import-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 dialog label {
   justify-content: space-between;
