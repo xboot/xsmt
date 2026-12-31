@@ -26,6 +26,7 @@ import {
 } from 'lucide';
 import { zipSync, strToU8 } from 'fflate';
 import { parse, materials, split, csv, cplCsv } from './data.js';
+import { nextSort, sortedGroups } from './sort.js';
 import { demo } from './demo.js';
 import { boardView } from './board.js';
 createIcons({
@@ -68,6 +69,39 @@ let rows,
   selected = [],
   isDemo;
 const pageSize = 15;
+const sorts = { points: null, bom: null };
+const pointColumns = [
+  ['ref', '位号'], ['value', '参数'], ['pkg', '封装'], ['x', 'X (mm)'],
+  ['y', 'Y (mm)'], ['angle', '角度'], ['layer', '层'],
+];
+const bomColumns = [
+  ['value', '参数'], ['pkg', '封装'], ['count', '数量'],
+  ['sides', '顶 / 底'], ['refs', '位号'], ['part', '料号'],
+];
+
+function renderHeader(sort) {
+  const columns = bom ? bomColumns : pointColumns;
+  $('thead').innerHTML = '<tr>' + columns.map(([key, title]) => {
+    const direction = sort?.key === key ? sort.direction : 0;
+    const label = key === 'ref' && !$('#exclude').checked ? 'NC / 位号' : title;
+    const action = !direction ? '升序' : direction === 1 ? '降序' : '恢复原顺序';
+    const state = direction === 1 ? 'ascending' : 'descending';
+    return `<th scope="col" ${direction ? 'aria-sort="' + state + '"' : ''}>
+      <button type="button" data-sort="${key}" title="${action}">${label}<span aria-hidden="true">${direction === 1 ? '↑' : direction === -1 ? '↓' : '↕'}</span></button>
+    </th>`;
+  }).join('') + '</tr>';
+}
+
+$('thead').onclick = (event) => {
+  const button = event.target.closest('[data-sort]');
+  if (!button) return;
+  const table = bom ? 'bom' : 'points';
+  const key = button.dataset.sort;
+  sorts[table] = nextSort(sorts[table], key);
+  reset();
+  $(`[data-sort="${key}"]`).focus({ preventScroll: true });
+};
+
 const view = boardView($('#board'), (r) => {
   page = Math.floor(groups.findIndex((g) => g.includes(r)) / pageSize);
   choose(groups.find((g) => g.includes(r)));
@@ -86,21 +120,10 @@ function render() {
       (!$('#exclude').checked || !r.nc) &&
       [r.ref, r.value, r.pkg, r.part].some((s) => s.toLowerCase().includes(q)),
   );
-  groups = bom ? materials(visible) : visible.map((r) => [r]);
+  const sort = sorts[bom ? 'bom' : 'points'];
+  groups = sortedGroups(bom ? materials(visible) : visible.map((r) => [r]), sort);
   view.draw(visible, selected);
-  const titles = bom
-    ? ['参数', '封装', '数量', '顶 / 底', '位号', '料号']
-    : [
-        $('#exclude').checked ? '位号' : 'NC / 位号',
-        '参数',
-        '封装',
-        'X (mm)',
-        'Y (mm)',
-        '角度',
-        '层',
-      ];
-  $('thead').innerHTML =
-    '<tr>' + titles.map((t) => '<th>' + t + '</th>').join('') + '</tr>';
+  renderHeader(sort);
   $('tbody').replaceChildren();
   for (const g of groups.slice(page * pageSize, (page + 1) * pageSize)) {
     const r = g[0],
@@ -179,6 +202,7 @@ function reset() {
 }
 function load(data, file, sample = false) {
   rows = data;
+  sorts.points = sorts.bom = null;
   name = file;
   isDemo = sample;
   set('filename', file);
@@ -273,6 +297,7 @@ $('#help').onclick = () => {
     `<p>导入或拖入 CSV、TXT、POS、TSV 坐标文件。支持逗号、制表符、分号和空白分隔。可下载示例查看列格式。</p>
 <p>顶部顶层和底层均含 NC，物料种类排除 NC。按料号、参数和封装组合统计。NC、DNP、DNI 等标识由参数、封装、料号及贴装标记识别，请复核。关闭过滤后可在坐标列表勾选 NC，修改只在本次会话生效。</p>
 <p>点击器件或表格行可联动定位，滚轮缩放，拖动平移。优先按封装标注和常用规格估算外形，尺寸未知时显示圆点。悬停查看尺寸。引脚和板框仅为示意，底层与顶层共用坐标系。</p>
+<p>点击表头可依次切换升序、降序和原顺序。排序仅用于查看，不影响下载或分批顺序。</p>
 <p>表格下载和分割导出均使用所有符合筛选条件的记录，包含搜索条件。上机前请核对设备列格式、原点、方向、角度和底层镜像约定。</p><button class="outline" id="sample">下载示例 CSV</button>`,
   );
   $('#sample').onclick = () => download('XSMT-demo.csv', csv(demo()));
@@ -281,7 +306,7 @@ function openFile(file) {
   modal(
     '导入坐标',
     `<label class="drop"><input id="file" type="file" accept=".csv,.tsv,.pos,.txt,.mnt,.mnb"><strong id="chosen">点击选择或拖入坐标文件</strong>CSV / TSV / POS / TXT</label>
-  <label>无单位时使用<select id="unit"><option>mm</option><option>mil</option><option>inch</option></select></label>
+  <label>无单位时使用<select id="unit"><option>mm</option><option>mil</option></select></label>
   <label>缺少板面列时<select id="side"><option value="">提示错误</option><option value="Top">顶层</option><option value="Bottom">底层</option></select></label>
   <p>必填列为位号、X、Y 和角度。自动识别 UTF-8 或 GB18030。导入成功后替换当前数据。</p><button class="primary" id="read">确认导入</button>`,
   );

@@ -711,3 +711,31 @@ td input[type='checkbox'] {
 .filters:has(#smdControl:not([hidden])) {
   flex-wrap: wrap;
 }
+
+thead th,
+thead th:first-child {
+  padding: 0;
+}
+thead th button {
+  width: 100%;
+  height: 36px;
+  padding: 0 max(6px, 0.65vw);
+  gap: 4px;
+  justify-content: flex-start;
+  border-radius: 0;
+  font: inherit;
+  outline-offset: -3px;
+}
+thead th:first-child button {
+  padding-left: 18px;
+}
+thead th button span {
+  opacity: 0.6;
+}
+thead th[aria-sort] button,
+thead th button:hover:not(:disabled) {
+  color: var(--accent);
+}
+thead th[aria-sort] span {
+  opacity: 1;
+}
