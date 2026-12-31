@@ -204,6 +204,17 @@ export function boardView(svg, select) {
   function focus(group) {
     if (!group.length || !box) return;
     const [left, top, right, bottom] = bounds(group);
+    // SVG preserves aspect ratio, so the viewport can extend beyond the viewBox.
+    const aspect = svg.clientWidth / svg.clientHeight || box.w / box.h;
+    const halfW = Math.max(box.w, box.h * aspect) / (2 * zoom);
+    const halfH = Math.max(box.h, box.w / aspect) / (2 * zoom);
+    const cx = box.cx + dx;
+    const cy = box.cy + dy;
+    if (
+      left >= cx - halfW && right <= cx + halfW &&
+      top >= cy - halfH && bottom <= cy + halfH
+    ) return;
+
     dx = (left + right) / 2 - box.cx;
     dy = (top + bottom) / 2 - box.cy;
     update();

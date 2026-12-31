@@ -35,7 +35,7 @@ test('preview draws both pin rows and preserves placement data', (t) => {
   }
 });
 
-test('focus centers rows and groups at the current zoom until fit is requested', (t) => {
+test('focus leaves visible parts in place and centers clipped selections without zooming', (t) => {
   const controls = {};
   globalThis.document = {
     querySelector: key => (controls[key] ??= {}),
@@ -52,24 +52,42 @@ test('focus centers rows and groups at the current zoom until fit is requested',
   const c = { x: 20, y: 14, angle: 0, pkg: 'R0603' };
   view.load([a, b, c], false);
   const original = svg.viewBox;
-  for (const button of [null, '#plus', '#plus', '#minus', '#minus', '#minus']) {
-    if (button) controls[button].onclick();
-    const scale = controls['#scale'].textContent;
-    const size = frame().slice(2);
-    for (const [group, cx, cy] of [
-      [[a], a.x, -a.y],
-      [[b], b.x, -b.y],
-      [[a, c], (-43.4 + 20.8) / 2, (-14.4 + 11.8) / 2],
-      [[a], a.x, -a.y],
-    ]) {
-      view.focus(group);
-      const [x, y, w, h] = frame();
-      assert.ok(Math.abs(x + w / 2 - cx) < 1e-8);
-      assert.ok(Math.abs(y + h / 2 - cy) < 1e-8);
-      assert.deepEqual([w, h], size);
-      assert.equal(controls['#scale'].textContent, scale);
-    }
+  for (const group of [[a], [b], [a, c]]) {
+    view.focus(group);
+    assert.equal(svg.viewBox, original);
   }
+
+  controls['#plus'].onclick();
+  controls['#plus'].onclick();
+  // SVG has extra vertical space beyond its numeric viewBox on this wide board.
+  assert.ok(-c.y < frame()[1]);
+  const tallerViewport = svg.viewBox;
+  view.focus([c]);
+  assert.equal(svg.viewBox, tallerViewport);
+  controls['#minus'].onclick();
+  const zoomed = svg.viewBox;
+  const size = frame().slice(2);
+  view.focus([c]);
+  assert.equal(svg.viewBox, zoomed);
+
+  // The center is visible, but the right edge of the package is clipped.
+  const [left, , width] = frame();
+  assert.ok(b.x < left + width && b.x + 6 > left + width);
+  view.focus([b]);
+  const centered = svg.viewBox;
+  assert.ok(Math.abs(frame()[0] + size[0] / 2 - b.x) < 1e-8);
+  assert.ok(Math.abs(frame()[1] + size[1] / 2 + b.y) < 1e-8);
+  view.focus([b, c]);
+  assert.equal(svg.viewBox, centered);
+
+  view.focus([a]);
+  assert.ok(Math.abs(frame()[0] + size[0] / 2 - a.x) < 1e-8);
+  view.focus([b, c]);
+  const [x, y, w, h] = frame();
+  assert.ok(Math.abs(x + w / 2 - (19.2 + 41) / 2) < 1e-8);
+  assert.ok(Math.abs(y + h / 2 - (-14.4 - 1) / 2) < 1e-8);
+  assert.deepEqual([w, h], size);
+  assert.equal(controls['#scale'].textContent, '125%');
   controls['#fit'].onclick();
   assert.equal(svg.viewBox, original);
   assert.equal(controls['#scale'].textContent, '100%');
