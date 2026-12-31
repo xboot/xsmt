@@ -68,7 +68,7 @@ const pointColumns = [
 ];
 const bomColumns = [
   ['value', '参数'], ['pkg', '封装'], ['count', '数量'],
-  ['sides', '顶 / 底'], ['refs', '位号'], ['part', '料号'],
+  ['sides', '顶 / 底'], ['refs', '位号'],
 ];
 
 function renderHeader(sort) {
@@ -163,7 +163,6 @@ function render() {
           g.length,
           top + ' / ' + (g.length - top),
           g.map((x) => x.ref).join(', '),
-          r.part,
         ]
       : [
           r.ref,
@@ -177,7 +176,9 @@ function render() {
     values.forEach((v, i) => {
       const cell = tr.insertCell();
       cell.textContent = v === '' ? '—' : v;
-      cell.title = cell.textContent;
+      cell.title = bom && i === 0 && r.part
+        ? `${cell.textContent}\n料号：${r.part}`
+        : cell.textContent;
       if (!bom && i === 6) cell.className = r.layer.toLowerCase();
     });
     const entry = { group: g, tr };
@@ -196,7 +197,7 @@ function render() {
   $('tbody').replaceChildren(fragment);
   if (!groups.length) {
     const message = bom ? '当前筛选下没有待贴物料' : '没有匹配的器件';
-    $('tbody').innerHTML = `<tr><td colspan="${bom ? 6 : 8}">${message}</td></tr>`;
+    $('tbody').innerHTML = `<tr><td colspan="${bom ? bomColumns.length : pointColumns.length}">${message}</td></tr>`;
   }
   updateSelectionTotals();
 }
