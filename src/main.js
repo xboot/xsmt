@@ -247,7 +247,10 @@ function updateTotals() {
   set('tops', top);
   set('bottoms', rows.length - top);
   set('ncs', rows.filter((r) => r.nc).length);
-  set('mats', materials(placements(rows)).length);
+  const groups = materials(rows);
+  const active = groups.filter(group => group.some(r => !r.nc)).length;
+  set('active-mats', active);
+  set('total-mats', groups.length);
 }
 function filterChanged() {
   view.fit();
