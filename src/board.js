@@ -98,6 +98,7 @@ export function boardView(svg, select) {
     dy = 0,
     drag,
     box,
+    substrate,
     parts = [];
   const scale = document.querySelector('#scale');
   function fit() {
@@ -203,6 +204,11 @@ export function boardView(svg, select) {
   function load(rows) {
     for (const r of rows) sizes.set(r, footprintSize(r.pkg, r.angle));
     const [x, y, X, Y] = bounds(rows);
+    // CPL has no board outline. Keep the full-file estimate stable across filters.
+    const margin = 3;
+    substrate = `<rect class="pcb" x="${x - margin}" y="${y - margin}"
+      width="${X - x + 2 * margin}" height="${Y - y + 2 * margin}"
+      rx="1.2" vector-effect="non-scaling-stroke"></rect>`;
     box = {
       cx: (x + X) / 2,
       cy: (y + Y) / 2,
@@ -212,10 +218,11 @@ export function boardView(svg, select) {
     fit();
   }
   function hover(group, enabled) {
+    const nodes = svg.querySelector('.placements').children;
     for (const part of group) {
       const index = indices.get(part);
       if (parts[index] === part)
-        svg.children[index].classList.toggle('hovered', enabled);
+        nodes[index].classList.toggle('hovered', enabled);
     }
   }
   function draw(rows, selected) {
@@ -223,9 +230,10 @@ export function boardView(svg, select) {
     rows.forEach((part, i) => indices.set(part, i));
     const placeLabel = labelLayout(rows, sizes);
     const active = new Set(selected);
-    svg.innerHTML = rows
+    const components = rows
       .map((r, i) => component(r, i, active.has(r), sizes.get(r), placeLabel))
       .join('');
+    svg.innerHTML = substrate + '<g class="placements">' + components + '</g>';
   }
   return { load, draw, focus, fit, hover };
 }

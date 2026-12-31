@@ -279,6 +279,15 @@ h2 {
 #board:active {
   cursor: grabbing;
 }
+#board .pcb {
+  fill: #103b32;
+  stroke: #4f947a;
+  stroke-width: 1.4px;
+}
+.day #board .pcb {
+  fill: #d3ebdf;
+  stroke: #57977b;
+}
 #board g[data-index] {
   --body-fill: color-mix(in srgb, var(--tone) 20%, var(--bg));
   color: var(--tone);

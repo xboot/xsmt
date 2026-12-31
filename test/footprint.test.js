@@ -94,7 +94,7 @@ test('focus leaves visible parts in place and centers clipped selections without
   assert.equal(controls['#scale'].textContent, '100%');
 });
 
-test('the sample shows only placements and keeps NC and selection distinct', (t) => {
+test('estimated board stays fixed across filters and keeps NC and selection distinct', (t) => {
   globalThis.document = { querySelector: () => ({}) };
   t.after(() => { delete globalThis.document; });
   const svg = { setAttribute() {} };
@@ -106,6 +106,10 @@ test('the sample shows only placements and keeps NC and selection distinct', (t)
   assert.equal(svg.innerHTML.match(/class="strike"/g).length, rows.filter(r => r.nc).length);
   assert.match(svg.innerHTML, /class="nc highlight"/);
   assert.doesNotMatch(svg.innerHTML, /<path|<circle/);
-  view.draw([], []);
-  assert.equal(svg.innerHTML, '');
+  const board = svg.innerHTML.match(/<rect class="pcb"[^>]*>/)[0];
+  for (const filtered of [rows.slice(0, 1), []]) {
+    view.draw(filtered, []);
+    assert.ok(svg.innerHTML.startsWith(board));
+    assert.equal((svg.innerHTML.match(/data-index=/g) || []).length, filtered.length);
+  }
 });
