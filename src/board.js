@@ -110,7 +110,7 @@ export function boardView(svg, select) {
     parts = [];
   const scale = document.querySelector('#scale');
   const unknownLegend = document.querySelector('#unknown-legend');
-  unknownLegend.innerHTML = `<svg viewBox="-1.1 -.6 2.2 1.2" aria-hidden="true">${footprint(footprintSize(''))}</svg>尺寸未知`;
+  unknownLegend.innerHTML = `<svg viewBox="-1.1 -.6 2.2 1.2" aria-hidden="true">${footprint(footprintSize(''))}</svg>未知尺寸`;
   function fit() {
     zoom = 1;
     dx = dy = 0;
