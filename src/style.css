@@ -383,6 +383,21 @@ td.bottom:before,
   margin-right: 6px;
   vertical-align: 1px;
 }
+.legend {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 46px;
+  padding-block: 6px;
+  row-gap: 4px;
+}
+.legend #unknown-legend:before {
+  width: 11px;
+  height: 8px;
+  border: 1px dashed currentColor;
+  border-radius: 2px;
+  background: radial-gradient(circle, currentColor 1px, transparent 1.5px);
+  vertical-align: 0;
+}
 .legend .nc:before {
   background: linear-gradient(135deg, var(--nc) 42%, var(--bg) 42% 58%, var(--nc) 58%);
 }

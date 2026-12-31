@@ -5,7 +5,12 @@ const rect = (x, y, w, h, fill = 'currentColor', radius = 0.1) =>
   `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${radius}" fill="${fill}"/>`;
 function footprint(size) {
   const { length: w, width: h, span, pitch, ic, pins, quad, unknown, diode } = size;
-  if (unknown) return '<circle r=".5" fill="currentColor"/>';
+  if (unknown) {
+    return `<rect class="placeholder" x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx=".2"
+      fill="currentColor" fill-opacity=".09" stroke="currentColor" stroke-width=".14"
+      stroke-dasharray=".32 .2" stroke-linecap="round"/>
+      <circle r=".18" fill="currentColor"/>`;
+  }
   if (!ic) {
     const full = diode ? Math.max(w, span) : w;
     return (
@@ -57,10 +62,11 @@ function labelLayout(rows, sizes) {
   return (r, size) => {
     const w = Math.min(50, r.ref.length) * 0.24 + 0.06;
     const gap = size.boxHeight / 2 + 0.54;
-    for (const dy of [-gap, gap]) {
-      if (!intersects(r.x, -r.y + dy, w, 0.4, false)) {
-        intersects(r.x, -r.y + dy, w, 0.4, true);
-        return dy + 0.26;
+    const side = size.boxWidth / 2 + w + 0.18;
+    for (const [dx, dy] of [[0, -gap], [0, gap], [side, 0], [-side, 0]]) {
+      if (!intersects(r.x + dx, -r.y + dy, w, 0.4, false)) {
+        intersects(r.x + dx, -r.y + dy, w, 0.4, true);
+        return [dx, dy + 0.26];
       }
     }
     return null;
@@ -70,12 +76,13 @@ function labelLayout(rows, sizes) {
 function component(r, i, active, size, placeLabel) {
   const { length, width, rotation, boxWidth, boxHeight, unknown, ic } = size;
   const ref = r.ref.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
-  const dimensions = unknown ? '尺寸未知' : `本体约 ${length} × ${width} mm`;
+  const dimensions = unknown ? '封装尺寸未知，虚线框仅标示位置' : `本体约 ${length} × ${width} mm`;
   const inside = ic && !unknown;
   const font = inside ? Math.min(1.5, boxHeight * 0.53, Math.min(boxWidth, width) / (r.ref.length * 0.75)) : 0.76;
-  const labelY = inside ? font * 0.34 : placeLabel(r, size);
-  const label = labelY === null && !active ? '' :
-    `<text class="silk" text-anchor="middle" y="${labelY ?? -boxHeight / 2 - 0.24}" font-size="${font}">${ref}</text>`;
+  const position = inside ? [0, font * 0.34] : placeLabel(r, size);
+  const [labelX, labelY] = position ?? [0, -boxHeight / 2 - 0.24];
+  const label = !position && !active ? '' :
+    `<text class="silk" text-anchor="middle" x="${labelX}" y="${labelY}" font-size="${font}">${ref}</text>`;
   const status = (r.layer === 'Top' ? '顶层' : '底层') + (r.nc ? ' · NC' : '');
   const details = [r.ref, r.value, r.pkg, status, dimensions].filter(Boolean).join(' · ')
     .replaceAll('&', '&amp;').replaceAll('<', '&lt;');
@@ -101,6 +108,7 @@ export function boardView(svg, select) {
     substrate,
     parts = [];
   const scale = document.querySelector('#scale');
+  const unknownLegend = document.querySelector('#unknown-legend');
   function fit() {
     zoom = 1;
     dx = dy = 0;
@@ -228,6 +236,7 @@ export function boardView(svg, select) {
   function draw(rows, selected) {
     parts = rows;
     rows.forEach((part, i) => indices.set(part, i));
+    unknownLegend.hidden = !rows.some(part => sizes.get(part).unknown);
     const placeLabel = labelLayout(rows, sizes);
     const active = new Set(selected);
     const components = rows

@@ -33,7 +33,11 @@ export function footprintSize(pkg, angle = 0) {
   let length = dimension('L') || Number(metric?.[1]) || preset?.[0] || chip?.[0];
   let width = dimension('W') || Number(metric?.[2]) || preset?.[1] || chip?.[1];
   const unknown = !(length > 0 && width > 0 && length <= 200 && width <= 200);
-  if (unknown) length = width = 1;
+  // Marker bounds for preview and label layout only, not physical dimensions.
+  if (unknown) {
+    length = 1.6;
+    width = 1.2;
+  }
   const pins = Number(family.match(/(?:QFP|QFN|SOP|SOIC|SOT23)(\d+)$/)?.[1]) || preset?.[4] || 0;
   const span = unknown ? 0 : dimension('LS') || preset?.[2] || 0;
   const pitch = dimension('P') || preset?.[3];

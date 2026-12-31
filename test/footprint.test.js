@@ -113,3 +113,29 @@ test('estimated board stays fixed across filters and keeps NC and selection dist
     assert.equal((svg.innerHTML.match(/data-index=/g) || []).length, filtered.length);
   }
 });
+
+test('unknown footprints use a centered marker and conditional legend', (t) => {
+  const legend = {};
+  globalThis.document = {
+    querySelector: key => key === '#unknown-legend' ? legend : {},
+  };
+  t.after(() => { delete globalThis.document; });
+  const svg = { setAttribute() {} };
+  const view = boardView(svg, () => {});
+  const part = { ref: 'U7', pkg: 'Custom', x: 3, y: -4, angle: 90, layer: 'Top' };
+  const known = { ...part, ref: 'R8', pkg: 'R0603', x: 10 };
+  view.load([part, known]);
+  view.draw([part], []);
+  assert.equal(legend.hidden, false);
+  assert.match(svg.innerHTML, /class="top .*translate\(3 4\)/);
+  assert.match(svg.innerHTML, /rotate\(-90\).*<rect class="placeholder"/);
+  assert.match(svg.innerHTML, /stroke-dasharray=.*\n.*<circle/);
+  assert.doesNotMatch(svg.innerHTML, /本体约/);
+  part.nc = true;
+  view.draw([part], [part]);
+  assert.match(svg.innerHTML, /class="nc highlight"/);
+  assert.match(svg.innerHTML, /class="strike"/);
+  view.draw([known], []);
+  assert.equal(legend.hidden, true);
+  assert.doesNotMatch(svg.innerHTML, /placeholder/);
+});
