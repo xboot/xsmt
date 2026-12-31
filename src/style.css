@@ -250,10 +250,8 @@ strong {
 #mats {
   white-space: nowrap;
 }
-#mats small {
+.material-total {
   color: var(--muted);
-  font-size: 0.72em;
-  font-weight: 500;
 }
 .top {
   --tone: var(--top);
