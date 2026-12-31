@@ -179,8 +179,9 @@ export function split(rows, mode, limit) {
   return batches;
 }
 export function csv(rows, bom = false) {
+  const includePart = bom && rows.some(r => r.part);
   const header = bom
-    ? ['料号', '参数', '封装', '顶层', '底层', '数量', '位号']
+    ? ['Value', 'Footprint', 'Top', 'Bottom', 'Quantity', 'Designator']
     : [
         'Designator',
         'Value',
@@ -190,19 +191,19 @@ export function csv(rows, bom = false) {
         'Rotation',
         'Layer',
         'NC',
-        'MPN',
       ];
+  if (includePart) header.push('Part Number');
   const data = bom
     ? materials(rows).map((g) => {
         const top = g.filter((r) => r.layer === 'Top').length;
         return [
-          g[0].part,
           g[0].value,
           g[0].pkg,
           top,
           g.length - top,
           g.length,
           g.map((r) => r.ref).join(' '),
+          ...(includePart ? [g[0].part] : []),
         ];
       })
     : rows.map((r) => [
@@ -214,7 +215,6 @@ export function csv(rows, bom = false) {
         r.angle,
         r.layer,
         Number(r.nc),
-        r.part,
       ]);
   return (
     '\uFEFF' +

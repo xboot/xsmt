@@ -112,3 +112,29 @@ test('manual NC choices control placement lists, BOM and all split modes', () =>
   rows.forEach(r => { r.nc = true; });
   assert.deepEqual(placements(rows), []);
 });
+
+test('coordinate CSV omits MPN and BOM starts with Value without an empty column', () => {
+  const rows = demo().slice(0, 2);
+  assert.equal(csv(rows).trim().split('\r\n')[0],
+    'Designator,Value,Footprint,Mid X(mm),Mid Y(mm),Rotation,Layer,NC');
+  assert.equal(csv(rows, true).trim(), [
+    'Value,Footprint,Top,Bottom,Quantity,Designator',
+    'STM32F405,LQFP64,1,0,1,U1',
+    'AMS1117,SOT-223,1,0,1,U2',
+  ].join('\r\n'));
+});
+
+test('imported part numbers distinguish BOM entries without changing coordinate columns', () => {
+  const rows = parse([
+    'Ref,Value,Footprint,X,Y,Rot,Side,MPN',
+    'R2,10k,0603,1,2,0,T,A',
+    'R3,10k,0603,3,4,90,B,A',
+    'R4,10k,0603,5,6,0,T,B',
+  ].join('\n'));
+  assert.equal(csv(rows, true).trim(), [
+    'Value,Footprint,Top,Bottom,Quantity,Designator,Part Number',
+    '10k,0603,1,1,2,R2 R3,A',
+    '10k,0603,1,0,1,R4,B',
+  ].join('\r\n'));
+  assert.equal(csv(rows).trim().split('\r\n')[1], 'R2,10k,0603,1,2,0,Top,0');
+});
