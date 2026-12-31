@@ -14,7 +14,10 @@ export function cplCsv(rows) {
 
 const aliases = {
   ref: 'designator|ref|refdes|reference|reference designator|位号|元件位号|器件位号',
-  value: 'value|val|comment|part value|参数|值|元件值|标称值|注释|规格|型号',
+  value: 'value',
+  valueAlias: 'val|part value|参数|值|元件值|标称值|规格|型号',
+  comment: 'comment|注释',
+  name: 'name',
   pkg: 'package|pattern|footprint|封装|封装名|元件封装',
   x: 'x|midx|centerx|posx|xpos|midpointx|x坐标|坐标x|中心x|位置x',
   y: 'y|midy|centery|posy|ypos|midpointy|y坐标|坐标y|中心y|位置y',
@@ -23,7 +26,10 @@ const aliases = {
   dnp: 'dnp|dni|不贴|不贴装',
   mount: 'populate|mounted|mount|贴装|是否贴装|是否贴片|贴片',
   smd: 'smd|是否smd',
-  part: 'mpn|partnumber|manufacturerpartnumber|料号|物料编码|物料号|lcscpart#',
+  mpn: 'mpn',
+  partNumber: 'partnumber',
+  part: 'manufacturerpartnumber|料号|物料编码|物料号|lcscpart#',
+  device: 'device',
 };
 const clean = (s) =>
   s
@@ -106,9 +112,9 @@ export function inspectCoordinates(text, fallbackUnit = 'mm', fallbackSide = '')
       if (isCpl && !/^(yes|no)$/i.test(smd))
         throw Error('SMD 应为 Yes 或 No');
       const ref = get('ref'),
-        value = get('value') || field('Name'),
+        value = get('value') || get('valueAlias') || get('comment') || get('name'),
         pkg = get('pkg'),
-        part = get('part') || field('Device');
+        part = get('mpn') || get('partNumber') || get('part') || get('device');
       if (!ref || seen.has(ref.toUpperCase()))
         throw Error('位号为空或重复 ' + ref);
       seen.add(ref.toUpperCase());
@@ -137,7 +143,7 @@ export function inspectCoordinates(text, fallbackUnit = 'mm', fallbackSide = '')
         marker(get('dnp')) ||
         marker(get('mount')) ||
         (!/^(0|false|no|n|否)$/i.test(get('dnp')) &&
-          [value, pkg, part, field('Name')].some(marker)) ||
+          [value, field('Name')].some(marker)) ||
         /^(1|true|yes|y|是)$/i.test(get('dnp')) ||
         /^(0|false|no|n|否)$/i.test(get('mount'));
       rows.push({
@@ -194,7 +200,7 @@ export function split(rows, mode, limit) {
 export function csv(rows, bom = false) {
   const includePart = bom && rows.some(r => r.part);
   const header = bom
-    ? ['Value', 'Footprint', 'Top', 'Bottom', 'Quantity', 'Designator']
+    ? ['Value', 'Footprint', 'Quantity', 'Top', 'Bottom', 'Designator']
     : [
         'Designator',
         'Value',
@@ -211,9 +217,9 @@ export function csv(rows, bom = false) {
         return [
           g[0].value,
           g[0].pkg,
+          g.length,
           top,
           g.length - top,
-          g.length,
           g.map((r) => r.ref).join(' '),
           ...(includePart ? [g[0].part] : []),
         ];

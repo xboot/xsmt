@@ -71,7 +71,7 @@ const pointColumns = [
 const bomColumns = [
   ['nc', 'NC'],
   ['value', '参数'], ['pkg', '封装'], ['count', '数量'],
-  ['sides', '顶 / 底'], ['refs', '位号'],
+  ['sides', '顶 / 底'], ['refs', '位号'], ['part', '料号'],
 ];
 
 function renderHeader(sort) {
@@ -140,14 +140,13 @@ function toggleNC(group) {
   historyNC.toggle(group);
   refreshNC(group);
 }
-function updateRowNC({ group, tr }) {
+function updateRowNC({ group, tr, quantity, sides, refs }) {
   const { count, top, all, mixed } = ncSummary(group);
   tr.classList.toggle('is-nc', all);
   const box = tr.querySelector('input');
   box.checked = all;
   box.indeterminate = mixed;
   if (!bom) return;
-  const [, , , quantity, sides, refs] = tr.cells;
   quantity.title = quantity.textContent = count === group.length ? count : `${count}/${group.length}`;
   sides.title = sides.textContent = top + ' / ' + (count - top);
   refs.replaceChildren();
@@ -203,17 +202,28 @@ function render() {
     values.forEach((v, i) => {
       const cell = tr.insertCell();
       cell.textContent = v === '' ? '—' : v;
-      cell.title = bom && i === 0 && r.part
-        ? `${cell.textContent}\n料号：${r.part}`
-        : cell.textContent;
+      cell.title = cell.textContent;
       if (!bom && i === 6) cell.className = r.layer.toLowerCase();
     });
-    if (bom) {
-      tr.insertCell(); // 待贴数量
-      tr.insertCell(); // 顶 / 底
-      tr.insertCell(); // 位号
-    }
     const entry = { group: g, tr };
+    if (bom) {
+      entry.quantity = tr.insertCell();
+      entry.sides = tr.insertCell();
+      entry.refs = tr.insertCell();
+      const part = tr.insertCell();
+      if (r.part) {
+        const link = document.createElement('a');
+        link.href = 'https://so.szlcsc.com/global.html?k=' + encodeURIComponent(r.part);
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = r.part;
+        link.title = '立创商城搜索 ' + r.part;
+        link.onclick = (event) => event.stopPropagation();
+        part.append(link);
+      } else {
+        part.textContent = '—';
+      }
+    }
     updateRowNC(entry);
     for (const part of g) rowByPart.set(part, entry);
     tr.onmouseenter = () => view.hover(g, true);
@@ -323,7 +333,7 @@ document.onkeydown = (e) => {
     return;
   }
   if (e.key === ' ' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
-    if (!selected.length || e.target.closest('input, button, select, textarea')) return;
+    if (!selected.length || e.target.closest('a, input, button, select, textarea')) return;
     e.preventDefault();
     if (!e.repeat) toggleNC(selected);
     return;

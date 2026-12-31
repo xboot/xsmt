@@ -94,10 +94,11 @@ function component(r, i, active, size, placeLabel) {
   </g>`;
 }
 
-const hatch = `<defs><pattern id="nc-hatch" patternUnits="userSpaceOnUse" width="6.4" height="6.4">
+const hatchIds = ['nc-hatch', 'nc-hover', 'nc-selected'];
+const hatch = `<defs>${hatchIds.map(id => `<pattern id="${id}" patternUnits="userSpaceOnUse" width="6.4" height="6.4">
   <rect width="6.4" height="6.4" fill-opacity=".11"/>
   <rect width="1.4" height="6.4" fill-opacity=".84"/>
-</pattern></defs>`;
+</pattern>`).join('')}</defs>`;
 
 export function boardView(svg, select) {
   const sizes = new WeakMap();
@@ -116,8 +117,9 @@ export function boardView(svg, select) {
     if (!box || !svg.clientWidth || !svg.clientHeight) return;
     const pixelsPerMm = zoom * Math.min(svg.clientWidth / box.w, svg.clientHeight / box.h);
     const spacing = Math.min(6.4, Math.max(4, pixelsPerMm * 0.25));
-    svg.querySelector('#nc-hatch')?.setAttribute('patternTransform',
-      `rotate(45) scale(${spacing / (6.4 * pixelsPerMm)})`);
+    const transform = `rotate(45) scale(${spacing / (6.4 * pixelsPerMm)})`;
+    for (const id of hatchIds)
+      svg.querySelector('#' + id)?.setAttribute('patternTransform', transform);
   }
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(updateHatch).observe(svg);
   function fit() {

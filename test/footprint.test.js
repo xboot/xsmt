@@ -105,7 +105,8 @@ test('estimated board stays fixed across filters and keeps NC and selection dist
   view.draw(rows, [rows.find(r => r.nc)]);
   assert.equal(svg.innerHTML.match(/data-index=/g).length, rows.length);
   assert.equal(svg.innerHTML.match(/fill="url\(#nc-hatch\)"/g).length, rows.filter(r => r.nc).length);
-  assert.match(svg.innerHTML, /<pattern id="nc-hatch" patternUnits="userSpaceOnUse"/);
+  for (const id of ['nc-hatch', 'nc-hover', 'nc-selected'])
+    assert.ok(svg.innerHTML.includes(`<pattern id="${id}" patternUnits="userSpaceOnUse"`));
   assert.match(svg.innerHTML, /class="top nc highlight"/);
   assert.match(svg.innerHTML, /class="bottom nc "/);
   assert.doesNotMatch(svg.innerHTML, /<path|<circle/);

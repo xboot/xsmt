@@ -85,6 +85,41 @@ test('ignore custom NC column while honoring DNP and value markers', () => {
   assert.deepEqual(rows.map(row => row.nc), [false, true, true, false]);
 });
 
+test('NC markers in references, footprints and part numbers do not suppress placement', () => {
+  const rows = parse([
+    'Ref,Footprint,X,Y,Layer,Rotation,Device,MPN,Value',
+    'NC-1,0402,0,0,T,0,,,100nF',
+    'C2,0402-DNP,1,2,B,180,,,100nF',
+    'C3,0402,1,2,T,90,,ABC-NC,100nF',
+    'C4,0402,1,2,B,270,DNI,,100nF',
+    'C6720,C0402,120.548mm,30.251mm,T,180,C0402,,DNP',
+  ].join('\n'));
+  assert.deepEqual(rows.map(row => row.nc), [false, false, false, false, true]);
+});
+
+test('parameters and part numbers use the first nonempty field by priority per row', () => {
+  const rows = parse([
+    'Ref,X,Y,Rot,Side,Device,Part Number,MPN,Name,Comment,Value',
+    'R1,1,2,0,T,D1,P1,M1,N1,C1,V1',
+    'R2,1,2,0,T,D2,P2,  ,N2,C2,  ',
+    'R3,1,2,0,T,D3,,,N3,,',
+    'R4,1,2,0,T,,,,,,',
+  ].join('\n'));
+  assert.deepEqual(rows.map(r => [r.value, r.part]), [
+    ['V1', 'M1'], ['C2', 'P2'], ['N3', 'D3'], ['', ''],
+  ]);
+});
+
+test('extended CPL uses Value and MPN while preserving original CPL fields', () => {
+  const [row] = parse([
+    'Designator,Device,Footprint,Mid X,Mid Y,Ref X,Ref Y,Pad X,Pad Y,Pins,Layer,Rotation,SMD,Comment,Name,Value,MPN',
+    'R1,DEV,0603,1,2,1,2,1,2,2,T,0,Yes,10k,Resistor,20k,ABC',
+  ].join('\n'));
+  assert.deepEqual([row.value, row.part], ['20k', 'ABC']);
+  const [original] = parse(cplCsv([row]));
+  assert.deepEqual([original.value, original.part], ['10k', 'DEV']);
+});
+
 test('JLC CPL uses centers, initializes NC from SMD, keeps device and all columns', () => {
   const header = 'Designator,Device,Footprint,Mid X,Mid Y,Ref X,Ref Y,Pad X,Pad Y,Pins,Layer,Rotation,SMD,Comment,Name';
   const raw = [
@@ -133,9 +168,9 @@ test('coordinate CSV omits NC and MPN and BOM starts with Value without an empty
   assert.equal(csv(rows).trim().split('\r\n')[0],
     'Designator,Value,Footprint,Mid X(mm),Mid Y(mm),Rotation,Layer');
   assert.equal(csv(rows, true).trim(), [
-    'Value,Footprint,Top,Bottom,Quantity,Designator',
-    'STM32F405,LQFP64,1,0,1,U1',
-    'AMS1117,SOT-223,1,0,1,U2',
+    'Value,Footprint,Quantity,Top,Bottom,Designator',
+    'STM32F405,LQFP64,1,1,0,U1',
+    'AMS1117,SOT-223,1,1,0,U2',
   ].join('\r\n'));
 });
 
@@ -147,9 +182,9 @@ test('imported part numbers distinguish BOM entries without changing coordinate 
     'R4,10k,0603,5,6,0,T,B',
   ].join('\n'));
   assert.equal(csv(rows, true).trim(), [
-    'Value,Footprint,Top,Bottom,Quantity,Designator,Part Number',
-    '10k,0603,1,1,2,R2 R3,A',
-    '10k,0603,1,0,1,R4,B',
+    'Value,Footprint,Quantity,Top,Bottom,Designator,Part Number',
+    '10k,0603,2,1,1,R2 R3,A',
+    '10k,0603,1,1,0,R4,B',
   ].join('\r\n'));
   assert.equal(csv(rows).trim().split('\r\n')[1], 'R2,10k,0603,1,2,0,Top');
 });

@@ -317,6 +317,12 @@ h2 {
 #nc-hatch {
   fill: var(--hatch);
 }
+#nc-hover {
+  fill: white;
+}
+#nc-selected {
+  fill: var(--accent);
+}
 #board .nc .outline {
   stroke: var(--hatch);
   stroke-width: 1.1px;
@@ -324,6 +330,14 @@ h2 {
 #board g[data-index]:hover .outline,
 #board g.hovered .outline {
   stroke: var(--fg);
+}
+#board g.nc:is(:hover, .hovered) .outline {
+  fill: url(#nc-hover);
+  stroke: white;
+  stroke-width: 1.5px;
+}
+#board g.nc.highlight .outline {
+  fill: url(#nc-selected);
 }
 #board g[data-index].highlight .outline {
   stroke: var(--accent);
@@ -546,6 +560,13 @@ tbody tr.is-nc td {
   color: var(--muted);
   --tone: var(--nc);
   background: color-mix(in srgb, var(--muted) 9%, transparent);
+}
+td a {
+  color: var(--bottom);
+  text-underline-offset: 3px;
+}
+td a:hover {
+  color: var(--accent);
 }
 td.refs {
   white-space: normal;
