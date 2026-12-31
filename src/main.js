@@ -249,8 +249,7 @@ function updateTotals() {
   set('ncs', rows.filter((r) => r.nc).length);
   const groups = materials(rows);
   const active = groups.filter(group => group.some(r => !r.nc)).length;
-  set('active-mats', active);
-  set('total-mats', groups.length);
+  set('mats', `${active}/${groups.length}`);
 }
 function filterChanged() {
   view.fit();

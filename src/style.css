@@ -250,9 +250,6 @@ strong {
 #mats {
   white-space: nowrap;
 }
-.material-total {
-  color: var(--muted);
-}
 .top {
   --tone: var(--top);
 }
