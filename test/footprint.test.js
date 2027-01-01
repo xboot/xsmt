@@ -147,3 +147,45 @@ test('unknown footprints use a centered marker and persistent legend', (t) => {
   assert.equal(legend.hidden, false);
   assert.doesNotMatch(svg.innerHTML, /placeholder/);
 });
+
+test('pinch follows the midpoint and resumes dragging without accidental taps', (t) => {
+  const controls = {};
+  globalThis.document = { querySelector: key => (controls[key] ??= {}) };
+  globalThis.DOMPoint = class {
+    constructor(x, y) { this.x = x; this.y = y; }
+    matrixTransform(transform) { return transform(this); }
+  };
+  t.after(() => { delete globalThis.document; delete globalThis.DOMPoint; });
+  const svg = {
+    setAttribute(key, value) { this[key] = value; },
+    setPointerCapture() {},
+    getScreenCTM() {
+      const [left, top, width] = this.viewBox.split(' ').map(Number);
+      const a = 300 / width;
+      return { a, inverse: () => p => ({ x: left + p.x / a, y: top + p.y / a }) };
+    },
+  };
+  const selected = [];
+  const view = boardView(svg, part => selected.push(part));
+  view.load(demo());
+  const at = x => svg.getScreenCTM().inverse()({ x, y: 100 }).x;
+  const touch = (pointerId, clientX) => ({
+    pointerId, clientX, clientY: 100, pointerType: 'touch', target: { closest: () => null },
+  });
+  const anchor = at(100);
+  svg.onpointerdown(touch(1, 60));
+  svg.onpointerdown(touch(2, 140));
+  svg.onpointermove(touch(2, 220));
+  assert.equal(controls['#scale'].textContent, '200%');
+  assert.ok(Math.abs(at(140) - anchor) < 1e-8);
+  svg.onpointerup(touch(1, 60));
+  svg.onpointermove(touch(2, 240));
+  assert.ok(Math.abs(at(160) - anchor) < 1e-8);
+  svg.onpointerup(touch(2, 240));
+  svg.onpointerdown(touch(3, 70));
+  svg.onpointercancel(touch(3, 70));
+  assert.deepEqual(selected, []);
+  svg.onpointerdown(touch(4, 70));
+  svg.onpointerup(touch(4, 74));
+  assert.deepEqual(selected, [null]);
+});

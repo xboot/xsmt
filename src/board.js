@@ -106,7 +106,7 @@ export function boardView(svg, select) {
   let zoom = 1,
     dx = 0,
     dy = 0,
-    drag,
+    tap,
     box,
     substrate,
     parts = [];
@@ -146,13 +146,19 @@ export function boardView(svg, select) {
       svg.getScreenCTM().inverse(),
     );
   }
-  function magnify(f, e) {
+  function magnify(f, e, to = e) {
     const old = zoom;
     zoom = Math.max(0.3, Math.min(50, zoom * f));
     if (e) {
       const p = point(e);
       dx += (p.x - box.cx - dx) * (1 - old / zoom);
       dy += (p.y - box.cy - dy) * (1 - old / zoom);
+      if (to !== e) {
+        // Keep the same board point under the moving pinch midpoint.
+        const ratio = svg.getScreenCTM().a * zoom / old;
+        dx -= (to.clientX - e.clientX) / ratio;
+        dy -= (to.clientY - e.clientY) / ratio;
+      }
     }
     update();
     updateHatch();
@@ -161,31 +167,55 @@ export function boardView(svg, select) {
     e.preventDefault();
     magnify(e.deltaY > 0 ? 0.85 : 1 / 0.85, e);
   };
+  const pointers = new Map();
+  function pinch() {
+    const [a, b] = pointers.values();
+    return {
+      clientX: (a.clientX + b.clientX) / 2,
+      clientY: (a.clientY + b.clientY) / 2,
+      distance: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)),
+    };
+  }
+  function withinTap(e) {
+    return tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < tap.threshold;
+  }
   svg.onpointerdown = (e) => {
-    drag = {
+    pointers.set(e.pointerId, e);
+    tap = pointers.size === 1 ? {
       x: e.clientX,
       y: e.clientY,
-      dx,
-      dy,
+      threshold: e.pointerType === 'touch' ? 8 : 4,
       target: e.target.closest('[data-index]'),
-    };
+    } : null;
     svg.setPointerCapture(e.pointerId);
   };
   svg.onpointermove = (e) => {
+    const previous = pointers.get(e.pointerId);
+    if (previous && !withinTap(e)) {
+      tap = null;
+      const before = pointers.size === 2 ? pinch() : previous;
+      pointers.set(e.pointerId, e);
+      if (pointers.size > 2) return;
+      const after = pointers.size === 2 ? pinch() : e;
+      if (pointers.size === 2) magnify(after.distance / before.distance, before, after);
+      else {
+        const ratio = svg.getScreenCTM().a;
+        dx -= (after.clientX - before.clientX) / ratio;
+        dy -= (after.clientY - before.clientY) / ratio;
+        update();
+      }
+    }
     const p = point(e);
     document.querySelector('#coords').textContent =
       'X: ' + p.x.toFixed(2) + ' mm  Y: ' + (-p.y).toFixed(2) + ' mm';
-    if (!drag) return;
-    const ratio = svg.getScreenCTM().a;
-    dx = drag.dx - (e.clientX - drag.x) / ratio;
-    dy = drag.dy - (e.clientY - drag.y) / ratio;
-    update();
   };
-  svg.onpointercancel = () => (drag = null);
+  svg.onpointercancel = svg.onlostpointercapture = (e) => {
+    if (pointers.delete(e.pointerId)) tap = null;
+  };
   svg.onpointerup = (e) => {
-    if (drag && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4)
-      select(drag.target ? parts[drag.target.dataset.index] : null);
-    drag = null;
+    if (!pointers.delete(e.pointerId)) return;
+    if (withinTap(e)) select(tap.target ? parts[tap.target.dataset.index] : null);
+    tap = null;
   };
   document.querySelector('#plus').onclick = () => magnify(1.25);
   document.querySelector('#minus').onclick = () => magnify(0.8);
