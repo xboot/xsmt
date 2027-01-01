@@ -83,18 +83,18 @@ function component(r, i, active, size, placeLabel) {
   const position = inside ? [0, font * 0.34] : placeLabel(r, size);
   const [labelX, labelY] = position ?? [0, -boxHeight / 2 - 0.24];
   const label = `<text class="silk${position ? '' : ' crowded'}" text-anchor="middle" x="${labelX}" y="${labelY}" font-size="${font}">${ref}</text>`;
-  const status = (r.layer === 'Top' ? '顶层' : '底层') + (r.nc ? ' · NC' : '');
+  const status = (r.layer === 'Top' ? '顶层' : '底层') + (r.dnp ? ' · 不贴装' : '');
   const details = [r.ref, r.value, r.pkg, status, dimensions].filter(Boolean).join(' · ')
     .replaceAll('&', '&amp;').replaceAll('<', '&lt;');
-  return `<g data-index="${i}" class="${r.layer.toLowerCase()}${r.nc ? ' nc' : ''} ${active ? 'highlight' : ''}" transform="translate(${r.x} ${-r.y})">
+  return `<g data-index="${i}" class="${r.layer.toLowerCase()}${r.dnp ? ' dnp' : ''} ${active ? 'highlight' : ''}" transform="translate(${r.x} ${-r.y})">
     <title>${details}&#10;X ${r.x} mm · Y ${r.y} mm · ${r.angle}°</title>
     <g transform="rotate(${-rotation})">${footprint(size)}</g>
-    <rect class="outline" x="${-boxWidth / 2 - 0.26}" y="${-boxHeight / 2 - 0.26}" width="${boxWidth + 0.52}" height="${boxHeight + 0.52}" rx=".2" fill="${r.nc ? 'url(#nc-hatch)' : 'none'}" vector-effect="non-scaling-stroke"/>
+    <rect class="outline" x="${-boxWidth / 2 - 0.26}" y="${-boxHeight / 2 - 0.26}" width="${boxWidth + 0.52}" height="${boxHeight + 0.52}" rx=".2" fill="${r.dnp ? 'url(#dnp-hatch)' : 'none'}" vector-effect="non-scaling-stroke"/>
     ${label}
   </g>`;
 }
 
-const hatchIds = ['nc-hatch', 'nc-hover', 'nc-selected'];
+const hatchIds = ['dnp-hatch', 'dnp-hover', 'dnp-selected'];
 const hatch = `<defs>${hatchIds.map(id => `<pattern id="${id}" patternUnits="userSpaceOnUse" width="6.4" height="6.4">
   <rect width="6.4" height="6.4" fill-opacity=".11"/>
   <rect width="1.4" height="6.4" fill-opacity=".84"/>

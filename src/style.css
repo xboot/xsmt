@@ -9,7 +9,7 @@ body,
   --accent: #c0ef70;
   --top: #ff897d;
   --bottom: #67caff;
-  --nc: #939da8;
+  --dnp: #939da8;
   --hatch: #ffe137;
 }
 body {
@@ -41,7 +41,7 @@ body.day {
   --accent: #4c7811;
   --top: #b33832;
   --bottom: #006da3;
-  --nc: #65717d;
+  --dnp: #65717d;
   --grid: #ced8da;
   color-scheme: light;
 }
@@ -249,7 +249,7 @@ strong {
 body.day .metric.materials {
   --tone: #7945bb;
 }
-.metric.nc {
+.metric.dnp {
   --tone: var(--hatch);
 }
 .metric svg {
@@ -326,16 +326,16 @@ h2 {
   pointer-events: none;
   stroke-width: 1.5px;
 }
-#nc-hatch {
+#dnp-hatch {
   fill: var(--hatch);
 }
-#nc-hover {
+#dnp-hover {
   fill: white;
 }
-#nc-selected {
+#dnp-selected {
   fill: var(--accent);
 }
-#board .nc .outline {
+#board .dnp .outline {
   stroke: var(--hatch);
   stroke-width: 1.1px;
 }
@@ -343,13 +343,13 @@ h2 {
 #board g.hovered .outline {
   stroke: var(--fg);
 }
-#board g.nc:is(:hover, .hovered) .outline {
-  fill: url(#nc-hover);
+#board g.dnp:is(:hover, .hovered) .outline {
+  fill: url(#dnp-hover);
   stroke: white;
   stroke-width: 1.5px;
 }
-#board g.nc.highlight .outline {
-  fill: url(#nc-selected);
+#board g.dnp.highlight .outline {
+  fill: url(#dnp-selected);
 }
 #board g[data-index].highlight .outline {
   stroke: var(--accent);
@@ -451,11 +451,11 @@ td.bottom:before,
   height: 12px;
   margin-right: 5px;
 }
-body.day .metric.nc,
+body.day .metric.dnp,
 body.day .legend {
   --hatch: #c9a900;
 }
-.legend .nc:before {
+.legend .dnp:before {
   box-sizing: border-box;
   width: 20px;
   height: 11px;
@@ -561,7 +561,7 @@ td:first-child {
   padding-left: 18px;
 }
 td:first-child,
-.nc-cell + td {
+.dnp-cell + td {
   font-weight: bold;
 }
 td.top,
@@ -569,9 +569,9 @@ td.bottom {
   color: var(--tone);
   font: 12px system-ui;
 }
-tbody tr.is-nc td {
+tbody tr.is-dnp td {
   color: var(--muted);
-  --tone: var(--nc);
+  --tone: var(--dnp);
   background: color-mix(in srgb, var(--muted) 9%, transparent);
 }
 td a {
@@ -588,15 +588,15 @@ td.refs {
   line-height: 1.5;
 }
 td.refs s {
-  color: var(--nc);
+  color: var(--dnp);
 }
-td.nc-cell {
+td.dnp-cell {
   text-align: center;
   padding: 0;
-  width: 52px;
+  width: 68px;
   cursor: default;
 }
-td.nc-cell input {
+td.dnp-cell input {
   vertical-align: middle;
   width: 15px;
   height: 15px;
@@ -604,7 +604,7 @@ td.nc-cell input {
   accent-color: var(--muted);
   cursor: pointer;
 }
-thead th button[data-sort='nc'] {
+thead th button[data-sort='dnp'] {
   padding: 0 6px;
   justify-content: center;
 }
@@ -905,9 +905,6 @@ thead th button {
   border-radius: 0;
   font: inherit;
   outline-offset: -3px;
-}
-thead th:first-child button {
-  padding-left: 18px;
 }
 thead th button span {
   opacity: 0.6;

@@ -32,7 +32,7 @@ for (const [mode, expected] of Object.entries({
   });
 }
 
-test('Origin preserves unfiltered source fields and original DNP flags in natural order', () => {
+test('Origin preserves unfiltered source fields and updates DNP flags in natural order', () => {
   const { rows, origin } = inspectCoordinates([
     'Units: mil',
     'Ref;X;Y;Rot;Side;DNP;Note',
@@ -40,12 +40,39 @@ test('Origin preserves unfiltered source fields and original DNP flags in natura
     'R3;3;2;0;T;0;hidden',
     'R2;4;2;0;T;0;custom, field',
   ].join('\n'));
-  rows[1].nc = true;
+  rows[1].dnp = true;
   const parts = split(placements(rows.filter(r => r.layer === 'Top')), 'all');
   const files = unzipSync(exportZip('test', parts, 'all', origin));
   const text = strFromU8(files['test_Origin.csv']);
-  assert.match(text, /Ref,X,Y,Rot,Side,DNP,Note\r\nR2,4,2,0,T,0,"custom, field"/);
-  assert.deepEqual(parse(text).map(r => [r.ref, r.nc, r.x]), [
-    ['R2', false, 0.1016], ['R3', false, 0.0762], ['R10', true, 2.54],
+  assert.match(text, /Ref,X,Y,Rot,Side,DNP,Note\r\nR2,4,2,0,T,No,"custom, field"/);
+  assert.deepEqual(parse(text).map(r => [r.ref, r.dnp, r.x]), [
+    ['R2', false, 0.1016], ['R3', true, 0.0762], ['R10', true, 2.54],
   ]);
+});
+
+test('Origin appends DNP without changing SMD and restores manual choices despite other placement flags', () => {
+  const { rows, origin } = inspectCoordinates([
+    'Ref,X,Y,Rot,Side,SMD',
+    'R1,1,2,0,T,No',
+    'R2,2,3,0,B,Yes',
+  ].join('\n'));
+  rows[0].dnp = false;
+  rows[1].dnp = true;
+  const files = unzipSync(exportZip('test', split(placements(rows), 'layer'), 'layer', origin));
+  const text = strFromU8(files['test_Origin.csv']);
+  assert.match(text, /Side,SMD,DNP\r\nR1,1,2,0,T,No,No\r\nR2,2,3,0,B,Yes,Yes/);
+  assert.deepEqual(parse(text).map(r => r.dnp), [false, true]);
+  assert.equal(origin.records[0].fields[5], 'No');
+});
+
+test('Origin migrates legacy SMD overrides to DNP without a private header', () => {
+  const { rows, origin } = inspectCoordinates(
+    'XSMT Origin: SMD\nRef,X,Y,Rot,Side,SMD,DNP\nR1,1,2,0,T,Yes,Yes',
+  );
+  assert.equal(rows[0].dnp, false);
+  const files = unzipSync(exportZip('test', split(rows, 'all'), 'all', origin));
+  const text = strFromU8(files['test_Origin.csv']);
+  assert.doesNotMatch(text, /XSMT Origin/);
+  assert.match(text, /T,Yes,No$/);
+  assert.equal(parse(text)[0].dnp, false);
 });

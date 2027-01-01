@@ -49,13 +49,13 @@
         <div class="metric bottom">
           <i data-lucide="layers-2"></i>底层<b id="bottoms"></b>
         </div>
-        <div class="metric nc">
+        <div class="metric dnp">
           <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24"
             fill="none" stroke="currentColor" stroke-width="1.8">
             <rect x="2" y="4" width="20" height="16" rx="2.5" />
             <path d="M2 12L10 4M3 19L18 4M10 20L22 8M18 20L22 16" />
           </svg>
-          不贴装<b id="ncs"></b>
+          不贴装<b id="dnpCount"></b>
         </div>
         <div class="metric materials" title="待贴片物料种类 / 全部物料种类">
           <i data-lucide="boxes"></i>物料种类
@@ -111,7 +111,7 @@
           <div class="foot legend">
             <span class="top">顶层</span>
             <span class="bottom">底层</span>
-            <span class="nc" title="NC，已排除在贴装和导出范围外">不贴装</span>
+            <span class="dnp" title="不贴装器件仅保留在 Origin 文件中">不贴装</span>
             <span id="unknown-legend" title="无法识别封装尺寸，点划线框仅标示位置，中心点为贴片坐标"><svg viewBox="-1.1 -.6 2.2 1.2" aria-hidden="true"></svg>未知封装</span>
             <div class="grow"></div>
             <code id="coords">X: — mm &nbsp; Y: — mm</code>

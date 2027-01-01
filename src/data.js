@@ -23,8 +23,9 @@ const aliases = {
   y: 'y|midy|centery|posy|ypos|midpointy|y坐标|坐标y|中心y|位置y',
   layer: 'layer|side|层|板层|层别|面|所在层',
   angle: 'rotation|rot|angle|rotate|角度|旋转|旋转角度',
-  dnp: 'dnp|dni|不贴|不贴装',
-  mount: 'populate|mounted|mount|贴装|是否贴装|是否贴片|贴片',
+  dnp: 'dnp',
+  omit: 'dni|dnf|不贴|不贴装',
+  mount: 'populate|fitted|mounted|mount|贴装|是否贴装|是否贴片|贴片',
   smd: 'smd|是否smd',
   mpn: 'mpn',
   partNumber: 'partnumber',
@@ -99,7 +100,8 @@ export function inspectCoordinates(text, fallbackUnit = 'mm', fallbackSide = '')
       .find(Boolean);
   const needsSide = c.layer < 0 && !fallbackSide;
   let needsUnit = false;
-  const origin = { header, records: [], units };
+  const legacyOrigin = lines.slice(0, start).includes('XSMT Origin: SMD');
+  const origin = { header, records: [], units, dnpIndex: c.dnp };
   const rows = [],
     seen = new Set();
   for (const [i, r] of records.entries()) {
@@ -139,16 +141,19 @@ export function inspectCoordinates(text, fallbackUnit = 'mm', fallbackSide = '')
         /(^|[^a-z0-9])(nc|dnp|dni|dnf|nm|no fit|do not populate)(?![a-z0-9])|不贴|不装|未装/i.test(
           v,
         );
-      const nc =
-        /^(0|false|no|n|否|非贴片|不贴片|插件|tht)$/i.test(smd) ||
-        marker(get('dnp')) ||
-        marker(get('mount')) ||
-        (!/^(0|false|no|n|否)$/i.test(get('dnp')) &&
-          [value, field('Name')].some(marker)) ||
-        /^(1|true|yes|y|是)$/i.test(get('dnp')) ||
-        /^(0|false|no|n|否)$/i.test(get('mount'));
-      origin.records.push({ ref, fields: r });
-      rows.push({
+      const omitFlag = (v) => {
+        if (/^(1|true|yes|y|是)$/i.test(v) || marker(v)) return true;
+        if (/^(0|false|no|n|否)$/i.test(v)) return false;
+      };
+      const dnp = legacyOrigin && /^(yes|no)$/i.test(smd)
+        ? /^no$/i.test(smd)
+        : omitFlag(get('dnp')) ?? omitFlag(get('omit')) ?? (
+          marker(get('mount')) ||
+          /^(0|false|no|n|否|not fitted)$/i.test(get('mount')) ||
+          /^(0|false|no|n|否|非贴片|不贴片|插件|tht)$/i.test(smd) ||
+          [value, field('Name')].some(marker)
+        );
+      const row = {
         ref,
         value,
         pkg,
@@ -157,9 +162,11 @@ export function inspectCoordinates(text, fallbackUnit = 'mm', fallbackSide = '')
         x: axis('x'),
         y: axis('y'),
         angle: number(get('angle'), '', true),
-        nc,
+        dnp,
         ...(isCpl ? { cpl, smd: /^yes$/i.test(smd) } : {}),
-      });
+      };
+      rows.push(row);
+      origin.records.push({ ref, fields: r, row });
     } catch (e) {
       throw Error('第 ' + (start + i + 2) + ' 行 · ' + e.message);
     }
@@ -167,9 +174,9 @@ export function inspectCoordinates(text, fallbackUnit = 'mm', fallbackSide = '')
   if (!rows.length) throw Error('没有器件记录');
   return { rows, needsSide, needsUnit, origin };
 }
-// File flags initialize nc only at import. Manual changes take precedence thereafter.
+// File flags initialize dnp only at import. Manual changes take precedence thereafter.
 export function placements(rows) {
-  return rows.filter(r => !r.nc);
+  return rows.filter(r => !r.dnp);
 }
 
 export function materials(rows) {

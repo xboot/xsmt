@@ -1,7 +1,7 @@
 export function demo() {
   const rows = [],
     counts = {};
-  function add(type, value, pkg, x, y, angle = 0, layer = 'Top', nc = false) {
+  function add(type, value, pkg, x, y, angle = 0, layer = 'Top', dnp = false) {
     counts[type] = (counts[type] || 0) + 1;
     rows.push({
       ref: type + counts[type],
@@ -11,7 +11,7 @@ export function demo() {
       y: +y.toFixed(3),
       angle,
       layer,
-      nc,
+      dnp,
       part: '',
     });
   }
@@ -62,10 +62,11 @@ export function demo() {
 
 export function demoOrigin(rows) {
   return {
-    header: ['Designator', 'Value', 'Footprint', 'Mid X(mm)', 'Mid Y(mm)', 'Rotation', 'Layer', 'DNP'],
+    header: ['Designator', 'Value', 'Footprint', 'Mid X(mm)', 'Mid Y(mm)', 'Rotation', 'Layer'],
     records: rows.map(r => ({
       ref: r.ref,
-      fields: [r.ref, r.value, r.pkg, r.x, r.y, r.angle, r.layer, Number(r.nc)],
+      row: r,
+      fields: [r.ref, r.value, r.pkg, r.x, r.y, r.angle, r.layer],
     })),
   };
 }

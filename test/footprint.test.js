@@ -95,20 +95,20 @@ test('focus leaves visible parts in place and centers clipped selections without
   assert.equal(controls['#scale'].textContent, '100%');
 });
 
-test('estimated board stays fixed across filters and keeps NC and selection distinct', (t) => {
+test('estimated board stays fixed across filters and keeps DNP and selection distinct', (t) => {
   globalThis.document = { querySelector: () => ({}) };
   t.after(() => { delete globalThis.document; });
   const svg = { setAttribute() {} };
   const view = boardView(svg, () => {});
   const rows = demo();
   view.load(rows);
-  view.draw(rows, [rows.find(r => r.nc)]);
+  view.draw(rows, [rows.find(r => r.dnp)]);
   assert.equal(svg.innerHTML.match(/data-index=/g).length, rows.length);
-  assert.equal(svg.innerHTML.match(/fill="url\(#nc-hatch\)"/g).length, rows.filter(r => r.nc).length);
-  for (const id of ['nc-hatch', 'nc-hover', 'nc-selected'])
+  assert.equal(svg.innerHTML.match(/fill="url\(#dnp-hatch\)"/g).length, rows.filter(r => r.dnp).length);
+  for (const id of ['dnp-hatch', 'dnp-hover', 'dnp-selected'])
     assert.ok(svg.innerHTML.includes(`<pattern id="${id}" patternUnits="userSpaceOnUse"`));
-  assert.match(svg.innerHTML, /class="top nc highlight"/);
-  assert.match(svg.innerHTML, /class="bottom nc "/);
+  assert.match(svg.innerHTML, /class="top dnp highlight"/);
+  assert.match(svg.innerHTML, /class="bottom dnp "/);
   assert.doesNotMatch(svg.innerHTML, /<path|<circle/);
   const board = svg.innerHTML.match(/<rect class="pcb"[^>]*>/)[0];
   for (const filtered of [rows.slice(0, 1), []]) {
@@ -139,10 +139,10 @@ test('unknown footprints use a centered marker and persistent legend', (t) => {
   assert.ok(legend.icon.innerHTML.includes(pattern));
   assert.match(svg.innerHTML, /<circle r=/);
   assert.doesNotMatch(svg.innerHTML, /本体约/);
-  part.nc = true;
+  part.dnp = true;
   view.draw([part], [part]);
-  assert.match(svg.innerHTML, /class="top nc highlight"/);
-  assert.match(svg.innerHTML, /fill="url\(#nc-hatch\)"/);
+  assert.match(svg.innerHTML, /class="top dnp highlight"/);
+  assert.match(svg.innerHTML, /fill="url\(#dnp-hatch\)"/);
   view.draw([known], []);
   assert.equal(legend.hidden, false);
   assert.doesNotMatch(svg.innerHTML, /placeholder/);

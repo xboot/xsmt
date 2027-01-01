@@ -3,8 +3,15 @@ import { zipSync, strToU8 } from 'fflate';
 import { csv } from './data.js';
 import { compareRefs } from './sort.js';
 
-function originCsv({ header, records, units }) {
-  const fields = [...records].sort(compareRefs).map(r => r.fields);
+function originCsv({ header: source, records, units, dnpIndex = -1 }) {
+  const header = [...source];
+  const index = dnpIndex < 0 ? header.length : dnpIndex;
+  header[index] = 'DNP';
+  const fields = [...records].sort(compareRefs).map(({ fields, row }) => {
+    const values = [...fields];
+    values[index] = row.dnp ? 'Yes' : 'No';
+    return values;
+  });
   const preamble = units ? 'Units: ' + units + '\r\n' : '';
   return '\uFEFF' + preamble + Papa.unparse([header, ...fields], {
     escapeFormulae: /^[=@\t\r]|^[+-](?!([0-9]+([.,][0-9]*)?|[.,][0-9]+)(e[+-]?\d+)?\s*(mm|mils?|in|inch|°|deg)?\s*$)/i,

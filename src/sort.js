@@ -1,4 +1,4 @@
-import { ncSummary } from './nc.js';
+import { dnpSummary } from './dnp.js';
 
 const collator = new Intl.Collator('zh-CN', {
   numeric: true,
@@ -15,9 +15,9 @@ export function nextSort(current, key) {
 }
 
 function sortValue(group, key) {
-  if (['nc', 'count', 'sides'].includes(key)) {
-    const { count, top, all, mixed } = ncSummary(group);
-    if (key === 'nc') return all ? 2 : mixed ? 1 : 0;
+  if (['dnp', 'count', 'sides'].includes(key)) {
+    const { count, top, all, mixed } = dnpSummary(group);
+    if (key === 'dnp') return all ? 2 : mixed ? 1 : 0;
     return key === 'count' ? count : [top, count - top];
   }
   if (key === 'refs') return group.map(r => r.ref).join(', ');

@@ -21,8 +21,8 @@ import {
   X,
 } from 'lucide';
 import { exportZip } from './archive.js';
-import { parse, inspectCoordinates, placements, materials, split, tableCsv } from './data.js';
-import { ncHistory, ncSummary } from './nc.js';
+import { inspectCoordinates, placements, materials, split, tableCsv } from './data.js';
+import { dnpHistory, dnpSummary } from './dnp.js';
 import { nextSort, sortedGroups } from './sort.js';
 import { demo, demoOrigin } from './demo.js';
 import { boardView } from './board.js';
@@ -53,22 +53,22 @@ const $ = (s) => document.querySelector(s);
 const set = (id, v) => ($('#' + id).textContent = v);
 const dialog = $('dialog');
 let rows,
-  originalNC,
+  originalDNP,
   sourceData,
   matched,
   visibleGroups,
-  historyNC,
+  historyDNP,
   name,
   side = '',
   bom = false,
   selected = [];
 const sorts = { points: null, bom: null };
 const pointColumns = [
-  ['nc', 'NC'], ['ref', '位号'], ['value', '参数'], ['pkg', '封装'], ['x', 'X (mm)'],
+  ['dnp', '不贴装'], ['ref', '位号'], ['value', '参数'], ['pkg', '封装'], ['x', 'X (mm)'],
   ['y', 'Y (mm)'], ['angle', '角度'], ['layer', '层'],
 ];
 const bomColumns = [
-  ['nc', 'NC'],
+  ['dnp', '不贴装'],
   ['value', '参数'], ['pkg', '封装'], ['count', '数量'],
   ['sides', '顶 / 底'], ['refs', '位号'], ['part', '料号'],
 ];
@@ -115,10 +115,10 @@ function choose({ group, tr }) {
   view.highlight(selected, group);
   selected = group;
 }
-function refreshNC(changed) {
+function refreshDNP(changed) {
   updateTotals();
   const sort = sorts[bom ? 'bom' : 'points'];
-  if (['nc', 'count', 'sides'].includes(sort?.key)) {
+  if (['dnp', 'count', 'sides'].includes(sort?.key)) {
     const focused = document.activeElement;
     const part = focused.closest('tbody tr')?.firstPart;
     const sortKey = focused.dataset.sort;
@@ -130,18 +130,18 @@ function refreshNC(changed) {
   // Undo may span several visible rows after switching tabs or filters.
   const entries = new Set(changed.map(row => rowByPart.get(row)));
   for (const entry of entries) {
-    if (entry) updateRowNC(entry);
+    if (entry) updateRowDNP(entry);
   }
   view.draw(matched, selected);
   updateSelectionTotals();
 }
-function toggleNC(group) {
-  historyNC.toggle(group);
-  refreshNC(group);
+function toggleDNP(group) {
+  historyDNP.toggle(group);
+  refreshDNP(group);
 }
-function updateRowNC({ group, tr, quantity, sides, refs }) {
-  const { count, top, all, mixed } = ncSummary(group);
-  tr.classList.toggle('is-nc', all);
+function updateRowDNP({ group, tr, quantity, sides, refs }) {
+  const { count, top, all, mixed } = dnpSummary(group);
+  tr.classList.toggle('is-dnp', all);
   const box = tr.querySelector('input');
   box.checked = all;
   box.indeterminate = mixed;
@@ -155,7 +155,7 @@ function renderRefs(cell, group) {
   cell.className = 'refs';
   group.forEach((row, i) => {
     if (i) cell.append(', ');
-    const ref = document.createElement(row.nc ? 's' : 'span');
+    const ref = document.createElement(row.dnp ? 's' : 'span');
     ref.textContent = row.ref;
     cell.append(ref);
   });
@@ -178,15 +178,15 @@ function render() {
     const tr = document.createElement('tr');
     tr.firstPart = r;
     if (selected.includes(r)) tr.className = 'picked';
-    const ncCell = tr.insertCell();
-    ncCell.className = 'nc-cell';
+    const dnpCell = tr.insertCell();
+    dnpCell.className = 'dnp-cell';
     const box = document.createElement('input');
     box.type = 'checkbox';
-    box.title = bom ? `切换当前筛选中该物料的 ${g.length} 个器件的 NC 状态` : '勾选后不参与贴片和导出';
-    box.setAttribute('aria-label', (bom ? g.map(x => x.ref).join(', ') : r.ref) + ' 不贴片');
-    ncCell.onclick = (event) => event.stopPropagation();
-    box.onchange = () => toggleNC(g);
-    ncCell.append(box);
+    box.title = bom ? `批量切换当前筛选中该物料的 ${g.length} 个器件的「不贴装」标记` : '勾选后不贴装，导出的坐标和 BOM 将排除此器件';
+    box.setAttribute('aria-label', (bom ? g.map(x => x.ref).join(', ') : r.ref) + ' 不贴装');
+    dnpCell.onclick = (event) => event.stopPropagation();
+    box.onchange = () => toggleDNP(g);
+    dnpCell.append(box);
     const values = bom
       ? [r.value, r.pkg]
       : [
@@ -223,7 +223,7 @@ function render() {
         part.textContent = '—';
       }
     }
-    updateRowNC(entry);
+    updateRowDNP(entry);
     for (const part of g) rowByPart.set(part, entry);
     tr.onmouseenter = () => view.hover(g, true);
     tr.onmouseleave = () => view.hover(g, false);
@@ -265,8 +265,8 @@ function load(data, file, origin) {
   const sample = !origin;
   sourceData = origin ?? demoOrigin(data);
   rows = data;
-  historyNC = ncHistory();
-  originalNC = rows.map(row => row.nc);
+  historyDNP = dnpHistory();
+  originalDNP = rows.map(row => row.dnp);
   sorts.points = sorts.bom = null;
   name = file;
   set('filename', file);
@@ -289,9 +289,9 @@ function updateTotals() {
   const top = rows.filter((r) => r.layer === 'Top').length;
   set('tops', top);
   set('bottoms', rows.length - top);
-  set('ncs', rows.filter((r) => r.nc).length);
+  set('dnpCount', rows.filter((r) => r.dnp).length);
   const groups = materials(rows);
-  const active = groups.filter(group => group.some(r => !r.nc)).length;
+  const active = groups.filter(group => group.some(r => !r.dnp)).length;
   $('#export').disabled = active === 0;
   set('mats', `${active}/${groups.length}`);
 }
@@ -329,14 +329,14 @@ document.onkeydown = (e) => {
   if (dialog.open || e.isComposing || e.target === $('#query') || e.target.isContentEditable) return;
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
     e.preventDefault();
-    const changed = !e.repeat && historyNC.undo();
-    if (changed) refreshNC(changed);
+    const changed = !e.repeat && historyDNP.undo();
+    if (changed) refreshDNP(changed);
     return;
   }
   if (e.key === ' ' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
     if (!selected.length || e.target.closest('a, input, button, select, textarea')) return;
     e.preventDefault();
-    if (!e.repeat) toggleNC(selected);
+    if (!e.repeat) toggleDNP(selected);
     return;
   }
   if (e.key !== 'Escape') return;
@@ -392,7 +392,7 @@ async function openFile(file) {
       text = new TextDecoder('gb18030').decode(bytes);
     }
     const result = inspectCoordinates(text);
-    const modified = rows.some((row, i) => row.nc !== originalNC[i]);
+    const modified = rows.some((row, i) => row.dnp !== originalDNP[i]);
     if (!result.needsUnit && !result.needsSide && !modified) {
       load(result.rows, file.name, result.origin);
       return;
@@ -402,14 +402,15 @@ async function openFile(file) {
       <strong id="chosen"></strong>
       ${result.needsUnit ? '<label>坐标单位<select id="unit"><option value="mm">mm</option><option value="mil">mil</option></select></label>' : ''}
       ${result.needsSide ? '<label>贴片板面<select id="side"><option value="">请选择</option><option value="Top">顶层</option><option value="Bottom">底层</option></select></label>' : ''}
-      ${modified ? '<p>导入将替换当前数据，手动修改的 NC 标记会丢失。</p>' : ''}
+      ${modified ? '<p>导入将替换当前数据，手动修改的「不贴装」标记会丢失。</p>' : ''}
       <div class="import-actions"><button id="cancel">取消</button><button class="primary" id="read">确认导入</button></div>`);
     set('chosen', file.name);
     $('#cancel').onclick = () => dialog.close();
     $('#read').onclick = () => {
       try {
-        const data = parse(text, $('#unit')?.value, $('#side')?.value);
-        load(data, file.name, result.origin);
+        const data = inspectCoordinates(text, $('#unit')?.value, $('#side')?.value);
+        if (data.needsSide) throw Error('缺少板面列，请选择顶层或底层');
+        load(data.rows, file.name, data.origin);
         dialog.close();
       } catch (e) {
         set('error', e.message);

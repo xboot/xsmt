@@ -23,7 +23,7 @@ test('numeric sort uses raw coordinates, preserves ties and leaves source rows i
   const batches = split(rows, 'material', 2).map(g => csv(g));
   const sorted = sortedGroups(rows.map(r => [r]), nextSort(null, 'x'));
   assert.deepEqual(sorted.map(([r]) => r.ref), ['U3', 'U2', 'U5', 'U4', 'U1']);
-  rows[1].nc = true;
+  rows[1].dnp = true;
   assert.equal(tableCsv(sorted, false), csv([rows[2], rows[4], rows[3], rows[0]]));
   assert.equal(csv(rows), original);
   assert.deepEqual(split(rows, 'material', 2).map(g => csv(g)), batches);
@@ -42,9 +42,9 @@ test('BOM quantities and side pairs use numeric ordering', () => {
 test('BOM export preserves displayed order before removing skipped references', () => {
   const rows = [
     { ref: 'R2', value: 'B' },
-    { ref: 'R1', value: 'A', nc: true },
+    { ref: 'R1', value: 'A', dnp: true },
     { ref: 'R9', value: 'A' },
-    { ref: 'R3', value: 'C', nc: true },
+    { ref: 'R3', value: 'C', dnp: true },
   ];
   const groups = materials(rows);
   const sort = nextSort(null, 'refs');

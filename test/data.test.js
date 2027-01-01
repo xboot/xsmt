@@ -18,7 +18,7 @@ test('Chinese headers, quoted CSV, NC and mixed units', () => {
     '位号,封装,参数,X坐标,Y坐标,角度,层\nC1,0603,"100nF, NC",100mil,2mm,90°,顶层',
   );
   assert.equal(r.x, 2.54);
-  assert.equal(r.nc, true);
+  assert.equal(r.dnp, true);
   assert.equal(r.layer, 'Top');
 });
 test('decimal comma, tab, no layer, numeric mount', () => {
@@ -28,7 +28,7 @@ test('decimal comma, tab, no layer, numeric mount', () => {
     'Bottom',
   );
   assert.equal(r.x, 1.5);
-  assert.equal(r.nc, true);
+  assert.equal(r.dnp, true);
   assert.equal(r.layer, 'Bottom');
 });
 test('reject unknown layers, bad numbers and duplicate references', () => {
@@ -59,18 +59,18 @@ test('split by layer before applying independent material limits', () => {
   for (const limit of [0, -1, 1.5, NaN]) assert.throws(() => refs('material', limit), /正整数/);
   assert.throws(() => refs('count', 2), /未知导出方式/);
 });
-test('export respects manual NC edits and reimport detects value markers again', () => {
+test('export respects manual DNP edits and reimport detects value markers again', () => {
   const rows = parse(
     'Designator,Comment,Mid X(mil),Mid Y(mil),Rotation,Layer\nC1,NC,100,100,90,T\nC2,100nF,25,40,0,B',
   );
-  assert.equal(rows[0].nc, true);
+  assert.equal(rows[0].dnp, true);
   assert.equal(rows[0].x, 2.54);
-  rows[0].nc = false;
-  rows[1].nc = true;
+  rows[0].dnp = false;
+  rows[1].dnp = true;
   const exported = csv(placements(rows));
   assert.equal(exported.trim().split('\r\n')[1], 'C1,NC,,2.54,2.54,90,Top');
   assert.doesNotMatch(exported, /C2/);
-  assert.equal(parse(exported)[0].nc, true);
+  assert.equal(parse(exported)[0].dnp, true);
 });
 
 test('ignore custom NC column while honoring DNP and value markers', () => {
@@ -81,7 +81,7 @@ test('ignore custom NC column while honoring DNP and value markers', () => {
     'C3,10uF,1,2,0,Top,0,Yes',
     'C4,NC,1,2,0,Top,1,No',
   ].join('\n'));
-  assert.deepEqual(rows.map(row => row.nc), [false, true, true, false]);
+  assert.deepEqual(rows.map(row => row.dnp), [false, true, true, false]);
 });
 
 test('NC markers in references, footprints and part numbers do not suppress placement', () => {
@@ -93,7 +93,7 @@ test('NC markers in references, footprints and part numbers do not suppress plac
     'C4,0402,1,2,B,270,DNI,,100nF',
     'C6720,C0402,120.548mm,30.251mm,T,180,C0402,,DNP',
   ].join('\n'));
-  assert.deepEqual(rows.map(row => row.nc), [false, false, false, false, true]);
+  assert.deepEqual(rows.map(row => row.dnp), [false, false, false, false, true]);
 });
 
 test('parameters and part numbers use the first nonempty field by priority per row', () => {
@@ -119,7 +119,7 @@ test('extended CPL uses Value and MPN while preserving original CPL fields', () 
   assert.deepEqual([original.value, original.part], ['10k', 'DEV']);
 });
 
-test('JLC CPL uses centers, initializes NC from SMD, keeps device and all columns', () => {
+test('JLC CPL uses centers, initializes DNP from SMD, keeps device and all columns', () => {
   const header = 'Designator,Device,Footprint,Mid X,Mid Y,Ref X,Ref Y,Pad X,Pad Y,Pins,Layer,Rotation,SMD,Comment,Name';
   const raw = [
     header,
@@ -132,15 +132,15 @@ test('JLC CPL uses centers, initializes NC from SMD, keeps device and all column
   const mounted = placements(rows);
   assert.equal(mounted.length, 2);
   assert.equal(materials(mounted).length, 2);
-  assert.equal(rows[2].nc, true);
+  assert.equal(rows[2].dnp, true);
   assert.equal(rows[2].smd, false);
-  assert.equal(rows[3].nc, true);
+  assert.equal(rows[3].dnp, true);
   assert.deepEqual([rows[0].x, rows[0].y, rows[0].angle, rows[0].layer], [1, -2, 270, 'Bottom']);
   assert.deepEqual(parse(cplCsv(mounted)), mounted);
   assert.throws(() => parse(raw.replace('Yes', 'Unknown')), /SMD/);
 });
 
-test('manual NC choices control placement lists, BOM and all split modes', () => {
+test('manual DNP choices control placement lists, BOM and all split modes', () => {
   const rows = parse([
     'Ref,X,Y,Rot,Side,SMD,是否贴片,Value',
     'R1,1,2,0,T,Yes,是,1k',
@@ -148,9 +148,9 @@ test('manual NC choices control placement lists, BOM and all split modes', () =>
     'R3,3,4,0,B,Yes,否,3k',
     'R4,4,5,0,B,Yes,是,4k',
   ].join('\n'));
-  assert.deepEqual(rows.map(r => r.nc), [false, true, true, false]);
-  rows[0].nc = true;
-  rows[1].nc = false;
+  assert.deepEqual(rows.map(r => r.dnp), [false, true, true, false]);
+  rows[0].dnp = true;
+  rows[1].dnp = false;
   const active = placements(rows);
   assert.deepEqual(parse(csv(active)).map(r => r.ref), ['R2', 'R4']);
   assert.equal(materials(active).length, 2);
@@ -158,11 +158,11 @@ test('manual NC choices control placement lists, BOM and all split modes', () =>
   for (const mode of ['layer', 'material', 'all']) {
     assert.deepEqual(split(active, mode, 1).flat(), active);
   }
-  rows.forEach(r => { r.nc = true; });
+  rows.forEach(r => { r.dnp = true; });
   assert.deepEqual(placements(rows), []);
 });
 
-test('coordinate CSV omits NC and MPN and BOM starts with Value without an empty column', () => {
+test('coordinate CSV omits DNP and MPN and BOM starts with Value without an empty column', () => {
   const rows = demo().slice(0, 2);
   assert.equal(csv(rows).trim().split('\r\n')[0],
     'Designator,Value,Footprint,Mid X(mm),Mid Y(mm),Rotation,Layer');
@@ -203,4 +203,15 @@ test('import asks only about missing units and board side', () => {
   const [r] = parse(raw, 'mil', 'Bottom');
   assert.deepEqual([r.x, r.y, r.layer], [2.54, 2, 'Bottom']);
   assert.throws(() => inspectCoordinates('Ref,X,Y,Rot,Side\nR1,1,2,90,inner'), /板面/);
+});
+
+test('DNP takes priority over aliases, mount flags and value markers', () => {
+  const rows = parse([
+    'Ref,X,Y,Rot,Side,DNF,DNP,Fitted,Value',
+    'R1,1,2,0,T,Yes,No,No,NC',
+    'R2,1,2,0,T,No,Yes,Yes,10k',
+    'R3,1,2,0,T,Yes,,Yes,10k',
+    'R4,1,2,0,T,,,No,10k',
+  ].join('\n'));
+  assert.deepEqual(rows.map(r => r.dnp), [false, true, true, true]);
 });
