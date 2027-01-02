@@ -1,44 +1,5 @@
 import { footprintSize } from './footprint.js';
-
-const repeat = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
-const rect = (x, y, w, h, fill = 'currentColor', radius = 0.1) =>
-  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${radius}" fill="${fill}"/>`;
-function footprint(size) {
-  const { length: w, width: h, span, pitch, ic, pins, quad, unknown, diode } = size;
-  if (unknown) {
-    // Six dash-dot repeats around the rounded marker, with a dash at each corner.
-    return `<rect class="placeholder" x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx=".16"
-      fill="currentColor" fill-opacity=".09" stroke="currentColor" stroke-width=".13"
-      stroke-dasharray=".414 .262 .016 .262" stroke-dashoffset=".333" stroke-linecap="round"/>
-      <circle r=".15" fill="currentColor"/>`;
-  }
-  if (!ic) {
-    const full = diode ? Math.max(w, span) : w;
-    return (
-      rect(-full / 2, -h / 2, full, h) +
-      rect(-w * 0.26, -h / 2, w * 0.52, h, 'var(--bg)') +
-      rect(-w * 0.18, -h * 0.4, w * 0.36, h * 0.8, 'var(--body-fill)')
-    );
-  }
-  const sides = quad ? 4 : 2;
-  const leads = repeat(sides, (k) => {
-    const along = quad && k % 2 ? h : w;
-    const across = quad && k % 2 ? w : h;
-    const n = sides === 2 && pins === 4 ? (k ? 1 : 3) :
-      Math.floor(pins / sides) + Number(k < pins % sides);
-    if (!n || span <= across) return '';
-    const step = Math.min(pitch || along / n, along / Math.max(1, n - 0.45));
-    const thickness = n === 1 ? Math.min(along * 0.36, 1.3) :
-      Math.min(step * 0.52, along - step * (n - 1));
-    return `<g transform="rotate(${k * 360 / sides})">${repeat(n, (i) =>
-      rect((i - (n - 1) / 2) * step - thickness / 2, -span / 2,
-        thickness, (span - across) / 2 + 0.04, 'currentColor', 0.03)
-    )}</g>`;
-  });
-  const edge = Math.min(0.16, w / 12, h / 12);
-  return leads + rect(-w / 2, -h / 2, w, h, 'currentColor', edge) +
-    rect(-w / 2 + edge, -h / 2 + edge, w - 2 * edge, h - 2 * edge, 'var(--body-fill)', edge);
-}
+import { footprint } from './footprint-svg.js';
 
 // Keep a spatial index of bodies and place external labels in available gaps.
 function labelLayout(rows, sizes) {
@@ -58,15 +19,15 @@ function labelLayout(rows, sizes) {
   }
   for (const r of rows) {
     const size = sizes.get(r);
-    intersects(r.x, -r.y, size.boxWidth / 2, size.boxHeight / 2, true);
+    intersects(size.cx, size.cy, size.boxWidth / 2, size.boxHeight / 2, true);
   }
   return (r, size) => {
     const w = Math.min(50, r.ref.length) * 0.24 + 0.06;
     const gap = size.boxHeight / 2 + 0.54;
     const side = size.boxWidth / 2 + w + 0.18;
     for (const [dx, dy] of [[0, -gap], [0, gap], [side, 0], [-side, 0]]) {
-      if (!intersects(r.x + dx, -r.y + dy, w, 0.4, false)) {
-        intersects(r.x + dx, -r.y + dy, w, 0.4, true);
+      if (!intersects(size.cx + dx, size.cy + dy, w, 0.4, false)) {
+        intersects(size.cx + dx, size.cy + dy, w, 0.4, true);
         return [dx, dy + 0.26];
       }
     }
@@ -74,28 +35,38 @@ function labelLayout(rows, sizes) {
   };
 }
 
+function dimensionLabel({ kind, length, width, drill, round, estimated }) {
+  if (kind === 'port') return `${estimated ? '通用接口示意' : '接口外壳'} · 约 ${length} × ${width} mm`;
+  if (kind === 'unknown') return '封装尺寸未知，点划线框仅标示位置';
+  if (kind === 'mountingHole') return `安装孔示意 · 孔径约 ${drill} mm · 外径约 ${length} mm`;
+  if (round) return `测试点直径 ${length} mm`;
+  return `${kind === 'testPoint' ? '测试点' : '本体约'} ${length} × ${width} mm`;
+}
+
 function component(r, i, active, size, placeLabel) {
-  const { length, width, rotation, boxWidth, boxHeight, unknown, ic } = size;
+  const { width, rotation, boxWidth, boxHeight, ic } = size;
   const ref = r.ref.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
-  const dimensions = unknown ? '封装尺寸未知，点划线框仅标示位置' : `本体约 ${length} × ${width} mm`;
-  const inside = ic && !unknown;
-  const font = inside ? Math.min(1.5, boxHeight * 0.53, Math.min(boxWidth, width) / (r.ref.length * 0.75)) : 0.76;
-  const position = inside ? [0, font * 0.34] : placeLabel(r, size);
+  const dimensions = dimensionLabel(size);
+  const port = size.kind === 'port';
+  const shortSide = Math.min(size.length, width);
+  const font = port ? Math.min(1.6, shortSide * 0.135, shortSide / (r.ref.length * 0.95))
+    : ic ? Math.min(1.5, boxHeight * 0.53, Math.min(boxWidth, width) / (r.ref.length * 0.75)) : 0.76;
+  const position = port ? [0, -shortSide * 0.255] : ic ? [0, font * 0.34] : placeLabel(r, size);
   const [labelX, labelY] = position ?? [0, -boxHeight / 2 - 0.24];
   const label = `<text class="silk${position ? '' : ' crowded'}" text-anchor="middle" x="${labelX}" y="${labelY}" font-size="${font}">${ref}</text>`;
   const status = (r.layer === 'Top' ? '顶层' : '底层') + (r.dnp ? ' · 不贴装' : '');
   const details = [r.ref, r.value, r.pkg, status, dimensions].filter(Boolean).join(' · ')
     .replaceAll('&', '&amp;').replaceAll('<', '&lt;');
-  return `<g data-index="${i}" class="${r.layer.toLowerCase()}${r.dnp ? ' dnp' : ''} ${active ? 'highlight' : ''}" transform="translate(${r.x} ${-r.y})">
+  return `<g data-index="${i}" class="${r.layer.toLowerCase()}${r.dnp ? ' dnp' : ''} ${active ? 'highlight' : ''}" transform="translate(${size.cx} ${size.cy})">
     <title>${details}&#10;X ${r.x} mm · Y ${r.y} mm · ${r.angle}°</title>
     <g transform="rotate(${-rotation})">${footprint(size)}</g>
-    <rect class="outline" x="${-boxWidth / 2 - 0.26}" y="${-boxHeight / 2 - 0.26}" width="${boxWidth + 0.52}" height="${boxHeight + 0.52}" rx=".2" fill="${r.dnp ? 'url(#dnp-hatch)' : 'none'}" vector-effect="non-scaling-stroke"/>
+    <rect class="outline" x="${-boxWidth / 2 - 0.26}" y="${-boxHeight / 2 - 0.26}" width="${boxWidth + 0.52}" height="${boxHeight + 0.52}" rx="${size.round ? boxWidth / 2 + 0.26 : 0.2}" fill="${r.dnp ? 'url(#dnp-hatch)' : 'none'}" vector-effect="non-scaling-stroke"/>
     ${label}
   </g>`;
 }
 
 const hatchIds = ['dnp-hatch', 'dnp-hover', 'dnp-selected'];
-const hatch = `<defs>${hatchIds.map(id => `<pattern id="${id}" patternUnits="userSpaceOnUse" width="6.4" height="6.4">
+const boardDefs = `<defs>${hatchIds.map(id => `<pattern id="${id}" patternUnits="userSpaceOnUse" width="6.4" height="6.4">
   <rect width="6.4" height="6.4" fill-opacity=".11"/>
   <rect width="1.4" height="6.4" fill-opacity=".84"/>
 </pattern>`).join('')}</defs>`;
@@ -223,12 +194,12 @@ export function boardView(svg, select) {
   function bounds(rows) {
     return rows.reduce(
       ([a, b, c, d], r) => {
-        const { boxWidth, boxHeight } = sizes.get(r);
+        const { boxWidth, boxHeight, cx, cy } = sizes.get(r);
         return [
-          Math.min(a, r.x - boxWidth / 2),
-          Math.min(b, -r.y - boxHeight / 2),
-          Math.max(c, r.x + boxWidth / 2),
-          Math.max(d, -r.y + boxHeight / 2),
+          Math.min(a, cx - boxWidth / 2),
+          Math.min(b, cy - boxHeight / 2),
+          Math.max(c, cx + boxWidth / 2),
+          Math.max(d, cy + boxHeight / 2),
         ];
       },
       [Infinity, Infinity, -Infinity, -Infinity],
@@ -255,7 +226,17 @@ export function boardView(svg, select) {
   }
 
   function load(rows) {
-    for (const r of rows) sizes.set(r, footprintSize(r.pkg, r.angle));
+    for (const r of rows) {
+      const size = footprintSize(r.pkg, r.angle);
+      // Move only the drawing. Labels, hit targets and focus share this center.
+      const angle = size.rotation * Math.PI / 180;
+      // Bottom FPCs reflect local Y before the placement rotation.
+      if (size.kind === 'flex' && r.layer === 'Bottom') size.flipY = true;
+      const dy = (size.centerY ?? size.front ?? 0) * (size.flipY ? -1 : 1);
+      size.cx = r.x + dy * Math.sin(angle);
+      size.cy = -r.y + dy * Math.cos(angle);
+      sizes.set(r, size);
+    }
     const [x, y, X, Y] = bounds(rows);
     // CPL has no board outline. Keep the full-file estimate stable across filters.
     const margin = 3;
@@ -286,7 +267,7 @@ export function boardView(svg, select) {
     const components = rows
       .map((r, i) => component(r, i, active.has(r), sizes.get(r), placeLabel))
       .join('');
-    svg.innerHTML = substrate + hatch + '<g class="placements">' + components + '</g>';
+    svg.innerHTML = substrate + boardDefs + '<g class="placements">' + components + '</g>';
     updateHatch();
   }
   function hover(group, enabled) {

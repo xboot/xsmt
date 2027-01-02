@@ -1,4 +1,5 @@
 import Papa from 'papaparse';
+import { lookupMountingHole } from './packages.js';
 
 const cplHeader = [
   'Designator', 'Device', 'Footprint', 'Mid X', 'Mid Y', 'Ref X', 'Ref Y',
@@ -151,7 +152,8 @@ export function inspectCoordinates(text, fallbackUnit = 'mm', fallbackSide = '')
           marker(get('mount')) ||
           /^(0|false|no|n|否|not fitted)$/i.test(get('mount')) ||
           /^(0|false|no|n|否|非贴片|不贴片|插件|tht)$/i.test(smd) ||
-          [value, field('Name')].some(marker)
+          [value, field('Name')].some(marker) ||
+          Boolean(lookupMountingHole(pkg))
         );
       const row = {
         ref,

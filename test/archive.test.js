@@ -76,3 +76,25 @@ test('Origin migrates legacy SMD overrides to DNP without a private header', () 
   assert.match(text, /T,Yes,No$/);
   assert.equal(parse(text)[0].dnp, false);
 });
+
+test('mounting holes default to DNP while explicit and manual choices survive Origin', () => {
+  const { rows, origin } = inspectCoordinates([
+    'Ref,Footprint,X(mm),Y(mm),Rot,Side,SMD,DNP',
+    'M1,m3 125x300,1,2,0,T,Yes,',
+    'M2,M3 125X300,2,2,0,T,Yes,',
+    'M3,M3 125X300,3,2,0,T,Yes,No',
+    'M4,M3,4,2,0,T,Yes,',
+    'TP1,Test-Point-0.5mm,5,2,0,T,Yes,',
+  ].join('\n'));
+  assert.deepEqual(rows.map(r => r.dnp), [true, true, false, false, false]);
+  rows[1].dnp = false;
+  const files = unzipSync(exportZip('board', split(placements(rows), 'all'), 'all', origin));
+  for (const name of ['board_All.csv', 'board_BOM.csv']) {
+    const text = strFromU8(files[name]);
+    assert.doesNotMatch(text, /\bM1\b/);
+    assert.match(text, /\bM2\b/);
+  }
+  const source = strFromU8(files['board_Origin.csv']);
+  assert.match(source, /M1,m3 125x300,1,2,0,T,Yes,Yes/);
+  assert.deepEqual(parse(source).map(r => r.dnp), [true, false, false, false, false]);
+});
