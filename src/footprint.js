@@ -33,10 +33,11 @@ export function footprintSize(pkg, angle = 0) {
   const raw = pkg.trim().toUpperCase().replace(/^[A-Z0-9_.+-]+:/, '')
     .replace(/^(?:D|TVS|ESD)[_-](?=DFN|SOD|DO-?214|SM[ABC](?:_|$))/, '')
     .replace(/^(SOD-?\d+)_(HE|EP|FL|F)(?=_|$)/, '$1$2');
-  const name = raw.replace(/^(?:ESD|TVS|LED|FB|[RCLDF])[-_ ]*(?=\d)/, '');
+  const name = raw.replace(/^(?:FUSE|F)[-_ ]*(?=\d)/, 'F')
+    .replace(/^(?:ESD|TVS|LED|FB|[RCLD])[-_ ]*(?=\d)/, '');
   const family = name.split(/_|-(?=(?:LS|L|W|P)\d)/)[0]
     .replace(/(FN-?\d+)-1?EP$/, '$1').replace(/[- ]/g, '');
-  const spec = lookupLayout(name) || lookupPort(name) || lookupMountingHole(name) || lookupCrystal(name) || lookupTestPoint(name) || lookupHeader(name) ||
+  const spec = lookupLayout(raw) || lookupPort(name) || lookupMountingHole(name) || lookupCrystal(name) || lookupTestPoint(name) || lookupHeader(name) ||
     lookupInductor(name) || classify(family);
   const kind = /^L[-_ ]*\d/.test(raw) && spec.kind === 'chip' ? 'inductor' : spec.kind;
   const dim = dimensions(name);
@@ -45,7 +46,10 @@ export function footprintSize(pkg, angle = 0) {
   const vertical = metric && /_P[\d.]+MM(?:_|$)/.test(name) && /^(?:[A-Z]*SOP|SOIC)\d+$/.test(family);
   const length = dim.L || Number(metric?.[vertical ? 2 : 1]) || spec.length;
   const width = dim.W || Number(metric?.[vertical ? 1 : 2]) || spec.width;
-  const rotation = angle + (vertical ? 90 : spec.offset || 0);
+  // For these three-lead JLC layouts the two-pin edge faces right (BR) or down (BL).
+  const edge = /^SOT-(?:23|323|523)-3_/.test(name) && name.match(/-B([RL])(?:_\d+)?$/);
+  const offset = edge ? (edge[1] === 'R' ? -90 : 180) : spec.offset || 0;
+  const rotation = angle + (vertical ? 90 : offset);
   if (!(length > 0 && width > 0 && length <= 200 && width <= 200)) {
     // Marker bounds are for preview and label placement only.
     return bounds({ kind: 'unknown', unknown: true, length: 2, width: 1, rotation, span: 0, pins: 0 });

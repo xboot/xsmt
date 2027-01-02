@@ -35,10 +35,12 @@ function labelLayout(rows, sizes) {
   };
 }
 
-function dimensionLabel({ kind, length, width, drill, round, estimated }) {
+function dimensionLabel({ kind, length, width, drill, pitch, round, estimated }) {
   if (kind === 'port') return `${estimated ? '通用接口示意' : '接口外壳'} · 约 ${length} × ${width} mm`;
   if (kind === 'unknown') return '封装尺寸未知，点划线框仅标示位置';
   if (kind === 'mountingHole') return `安装孔示意 · 孔径约 ${drill} mm · 外径约 ${length} mm`;
+  if (kind === 'nut') return `贴片圆螺母 · 外径约 ${length} mm`;
+  if (kind === 'microphone') return `麦克风直径 ${length} mm · 引脚间距 ${pitch} mm`;
   if (round) return `测试点直径 ${length} mm`;
   return `${kind === 'testPoint' ? '测试点' : '本体约'} ${length} × ${width} mm`;
 }
@@ -230,11 +232,12 @@ export function boardView(svg, select) {
       const size = footprintSize(r.pkg, r.angle);
       // Move only the drawing. Labels, hit targets and focus share this center.
       const angle = size.rotation * Math.PI / 180;
-      // Bottom FPCs reflect local Y before the placement rotation.
-      if (size.kind === 'flex' && r.layer === 'Bottom') size.flipY = true;
+      // Bottom connectors reflect local Y before the placement rotation.
+      if (size.mirrorBottom && r.layer === 'Bottom') size.flipY = true;
+      const dx = size.centerX ?? 0;
       const dy = (size.centerY ?? size.front ?? 0) * (size.flipY ? -1 : 1);
-      size.cx = r.x + dy * Math.sin(angle);
-      size.cy = -r.y + dy * Math.cos(angle);
+      size.cx = r.x + dx * Math.cos(angle) + dy * Math.sin(angle);
+      size.cy = -r.y - dx * Math.sin(angle) + dy * Math.cos(angle);
       sizes.set(r, size);
     }
     const [x, y, X, Y] = bounds(rows);

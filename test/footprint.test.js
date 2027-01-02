@@ -425,3 +425,152 @@ test('bottom FPCs align pad 1 with the CPL after local reflection and rotation',
     assert.ok(Math.abs(-cy + (angle ? dx : -dy) - padY * 0.0254) < 0.003, ref);
   }
 });
+
+test('RF1 coax socket rotates the off-center housing and aligns its signal pad with CPL pad 1', (t) => {
+  globalThis.document = { querySelector: () => ({}) };
+  t.after(() => { delete globalThis.document; });
+  const svg = { setAttribute() {} };
+  const view = boardView(svg, () => {});
+  const pkg = 'IPEX-SMD_BWIPX-1-001E';
+  const s = footprintSize(pkg);
+  assert.deepEqual(s, footprintSize('BWIPX-1-001E'));
+  assert.deepEqual([s.kind, s.length, s.width, s.pins], ['coax', 2.6, 2.6, 3]);
+  assert.equal(footprintSize('IPEX-SMD_OTHER').unknown, true);
+  for (const angle of [0, 90, 180, 270]) {
+    const row = Object.freeze({ ref: 'RF1', pkg, x: 84.3 * 0.0254, y: 1676.3 * 0.0254, angle, layer: 'Top' });
+    view.load([row]);
+    view.draw([row], []);
+    const [, x, y] = svg.innerHTML.match(/translate\(([^ ]+) ([^)]+)\)/);
+    const a = angle * Math.PI / 180;
+    assert.ok(Math.abs(+x - row.x - 0.3875 * Math.cos(a)) < 1e-8);
+    assert.ok(Math.abs(+y + row.y + 0.3875 * Math.sin(a)) < 1e-8);
+    if (angle === 180) assert.ok(Math.abs(+x + 1.675 - 0.525 - 114.3 * 0.0254) < 0.001);
+    assert.equal(svg.innerHTML.match(/width="2.2" height="1.05"/g).length, 2);
+    assert.doesNotMatch(svg.innerHTML, /placeholder|NaN/);
+  }
+});
+
+test('SW6 side switch faces left at 270 degrees and keeps the CPL pad 1 position', (t) => {
+  globalThis.document = { querySelector: () => ({}) };
+  t.after(() => { delete globalThis.document; });
+  const svg = { setAttribute() {} };
+  const view = boardView(svg, () => {});
+  const pkg = 'SW-SMD_TS-1084-AR03526';
+  const s = footprintSize(pkg, 270);
+  assert.deepEqual(s, footprintSize('TS-1084-AR03526', 270));
+  assert.equal(footprintSize('SW-SMD_TS-1084-OTHER').unknown, true);
+  assert.equal(s.kind, 'sideSwitch');
+  assert.ok(Math.abs(s.boxWidth - 4.1) < 1e-8 && Math.abs(s.boxHeight - 5.1) < 1e-8);
+  const row = { ref: 'SW6', pkg, x: 73 * 0.0254, y: 1255 * 0.0254, angle: 270, layer: 'Top', dnp: true };
+  view.load([row]);
+  view.draw([row], []);
+  const [, x] = svg.innerHTML.match(/translate\(([^ ]+) /);
+  assert.ok(Math.abs(+x + 0.15 + 1.15 - 118.3 * 0.0254) < 0.001);
+  assert.match(svg.innerHTML, /rotate\(-270\).*translate\(0 -0.15\)/);
+  assert.match(svg.innerHTML, /x="-0.87" y="1.3" width="1.74" height="0.9"/);
+  assert.equal(svg.innerHTML.match(/r="\.16"/g).length, 2);
+  assert.equal(svg.innerHTML.match(/width="0.5" height="0.8"/g).length, 2);
+  assert.match(svg.innerHTML, /url\(#dnp-hatch\)/);
+  assert.doesNotMatch(svg.innerHTML, /placeholder|NaN/);
+});
+
+test('Taishan microphone, audio jack and LEDs use the CPL origin and local pad geometry', (t) => {
+  globalThis.document = { querySelector: () => ({}) };
+  t.after(() => { delete globalThis.document; });
+  const svg = { setAttribute() {} };
+  const view = boardView(svg, () => {});
+  for (const [ref, pkg, angle, x, y, kind, dx, dy] of [
+    ['MIC1', 'MIC-TH_BD4.0-P1.40-D0.4-L-FD', 270, 435.6, 1160.6, 'microphone', 0.55, 0],
+    ['AUDIO1', 'AUDIO-SMD_PJ-393', 270, 266.4, 695.2, 'audioJack', -0.75, 0],
+    ['U9', 'LED0402-RD', 0, 98.7, 343, 'led', 0, 0],
+    ['LED9', 'LED0402-RD', 0, 98.7, 290, 'led', 0, 0],
+  ]) {
+    const row = Object.freeze({ ref, pkg, angle, x: x * 0.0254, y: y * 0.0254, layer: 'Top', dnp: ref === 'MIC1' });
+    assert.equal(footprintSize(pkg, angle).kind, kind);
+    view.load([row]);
+    view.draw([row], []);
+    const [, cx, cy] = svg.innerHTML.match(/translate\(([^ ]+) ([^)]+)\)/);
+    assert.ok(Math.abs(+cx - row.x - dx) < 1e-8 && Math.abs(+cy + row.y - dy) < 1e-8);
+    assert.doesNotMatch(svg.innerHTML, /placeholder|NaN|测试点/);
+    if (kind === 'microphone') {
+      assert.equal(svg.innerHTML.match(/r="0.35"/g).length, 2);
+      assert.match(svg.innerHTML, /麦克风直径 4 mm/);
+      assert.ok(Math.abs(-cy + 0.7 - 1188.2 * 0.0254) < 0.002);
+    } else if (kind === 'audioJack') {
+      assert.equal(svg.innerHTML.match(/width="2.5" height="1.4"/g).length, 7);
+      assert.match(svg.innerHTML, /rotate\(270\)/);
+      assert.ok(Math.abs(+cx - 3.25 - 108.9 * 0.0254) < 0.002);
+      assert.ok(Math.abs(-cy - 3.45 - 559.4 * 0.0254) < 0.002);
+    } else {
+      assert.ok(Math.abs(+cx - 0.538 - 77.5 * 0.0254) < 0.001);
+    }
+  }
+  assert.equal(footprintSize('R0402-RD').unknown, true);
+  assert.equal(footprintSize('0402').kind, 'chip');
+});
+
+test('U13 SMD header draws two rows of 20 pins and 40 outward lands', () => {
+  const pkg = 'HDR-SMD_40P-P2.54-V-M-R2-C20-S7.4';
+  const s = footprintSize(pkg);
+  assert.deepEqual([s.kind, s.rows, s.columns, s.pins, s.width], ['header', 2, 20, 40, 5]);
+  assert.ok(Math.abs(s.boxWidth - 50.8) < 1e-8);
+  assert.equal(s.boxHeight, 8.4);
+  const svg = footprint(s);
+  assert.equal(svg.match(/width="1.27" height="2.8"/g).length, 40);
+  assert.equal(svg.match(/translate\(/g).length, 40);
+  assert.equal(footprintSize(pkg.replace('40P', '38P')).unknown, true);
+  assert.equal(footprintSize(pkg.replace('40P', '20P').replace('C20', 'C10')).pins, 20);
+});
+
+test('Taishan card and wire sockets keep their measured pad layouts and layer orientation', (t) => {
+  globalThis.document = { querySelector: () => ({}) };
+  t.after(() => { delete globalThis.document; });
+  const svg = { setAttribute() {} };
+  const view = boardView(svg, () => {});
+  for (const [ref, pkg, layer, angle, dx, w, h, pads, count] of [
+    ['CN1', 'PCI-SMD_52P-P0.80_1759547-1', 'Bottom', 90, 0, 10.2, 31.6, /width="0.6" height="2"/g, 52],
+    ['CARD3', 'TF-SMD_MCS-204', 'Bottom', 90, 0.1, 18.3, 15.15, /width="1.6" height=/g, 23],
+    ['U100', 'CONN-SMD_2P-P1.00_MEGASTAR_ZX-SH1.0-2PLT', 'Top', 270, 0.15, 4.15, 4.4, /width="0.5" height="1.4"/g, 2],
+  ]) {
+    const row = Object.freeze({ ref, pkg, layer, angle, x: 10, y: 20 });
+    const s = footprintSize(pkg, angle);
+    assert.ok(Math.abs(s.boxWidth - w) < 1e-8 && Math.abs(s.boxHeight - h) < 1e-8);
+    view.load([row]);
+    view.draw([row], []);
+    const [, x] = svg.innerHTML.match(/translate\(([^ ]+) /);
+    assert.ok(Math.abs(+x - row.x - dx) < 1e-8);
+    assert.equal(svg.innerHTML.includes('scale(1 -1)'), layer === 'Bottom');
+    assert.equal(svg.innerHTML.match(pads).length, count);
+    assert.doesNotMatch(svg.innerHTML, /placeholder|NaN|undefined/);
+  }
+  assert.equal(footprintSize('TF-SMD_OTHER').unknown, true);
+  assert.equal(footprintSize('PCI-SMD_52P-P0.80_OTHER').unknown, true);
+});
+
+test('Taishan discrete parts and round nut match only their footprint families', () => {
+  assert.deepEqual(footprintSize('LED0402-RD_1'), footprintSize('LED0402-RD'));
+  assert.equal(footprintSize('LED0402-RD_OTHER').unknown, true);
+  const nut = footprintSize('SMD_BD4.4-L4.4-D2.8', 45);
+  assert.deepEqual([nut.kind, nut.round, nut.boxWidth], ['nut', true, 4.6]);
+  const l = footprintSize('L1008');
+  assert.deepEqual([l.kind, l.length, l.width], ['inductor', 2.5, 2]);
+  const d = footprintSize('D0402-BI');
+  assert.deepEqual([d.kind, d.boxWidth, d.boxHeight], ['diode', 1.6, 0.6]);
+  assert.equal(footprint(d).match(/width="0.6" height="0.6"/g).length, 2);
+});
+
+test('Taishan pin counts exclude metric body codes and hidden exposed pads', () => {
+  for (const [pkg, pins, rotation] of [
+    ['SOT-323-3_L2.1-W1.3-P1.30-LS2.3-BL', 3, 180],
+    ['SOT-323-3_L2.0-W1.3-P1.30-LS2.1-BR_3', 3, -90],
+    ['SOT-523-3_L1.6-W0.8-P1.00-LS1.6-BR', 3, -90],
+    ['DFN2510-10_L2.5-W1.0-P0.50-BL', 10, 0],
+    ['DFN1610-2L_L1.6-W1.0-P1.10-RD', 2, 0],
+    ['MLP-14_L2.5-W2.5-P0.50-BL-EP', 14, 0],
+  ]) {
+    const s = footprintSize(pkg);
+    assert.equal(s.pins, pins);
+    assert.equal(s.rotation, rotation);
+    assert.equal(footprint(s).match(/<rect /g).length, pins + 2);
+  }
+});

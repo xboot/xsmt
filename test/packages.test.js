@@ -192,3 +192,20 @@ test('port symbols stay fixed to the shell at every placement angle', () => {
       assert.equal(footprint(footprintSize(pkg, angle)), local);
   }
 });
+
+test('U11 F1812 uses the fuse outline without changing generic 1812 chips', () => {
+  const s = footprintSize('F1812');
+  assert.deepEqual([s.kind, s.length, s.width, s.pitch], ['fuse', 4.55, 3.24, 3.707]);
+  assert.match(footprint(s), /<path /);
+  assert.doesNotMatch(footprint(s), /placeholder|NaN/);
+  for (const name of ['F-1812', 'FUSE1812', 'Fuse:F_1812_4532Metric'])
+    assert.deepEqual(footprintSize(name), s);
+  const rotated = footprintSize('F1812_L4.7-W3.4', 90);
+  assert.ok(Math.abs(rotated.boxWidth - 3.4) < 1e-8);
+  assert.equal(rotated.boxHeight, 4.7);
+  for (const name of ['1812', 'C1812', 'R_4532Metric']) {
+    const chip = footprintSize(name);
+    assert.deepEqual([chip.kind, chip.length, chip.width], ['chip', 4.5, 3.2]);
+  }
+  assert.equal(footprintSize('1812L400/16GR').unknown, true);
+});

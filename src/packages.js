@@ -2,13 +2,13 @@
 const chips = {
   '01005': [0.4, 0.2], '0201': [0.6, 0.3], '0402': [1, 0.5],
   '0603': [1.6, 0.8], '0805': [2, 1.25], '1206': [3.2, 1.6],
-  '1210': [3.2, 2.5], '2010': [5, 2.5], '2512': [6.3, 3.2],
+  '1210': [3.2, 2.5], '1812': [4.5, 3.2], '2010': [5, 2.5], '2512': [6.3, 3.2],
   '3225': [3.2, 2.5],
 };
 // Metric codes can overlap inch codes (0402, 0603). Require a Metric suffix.
 const metricChips = {
   '0402': '01005', '0603': '0201', '1005': '0402', '1608': '0603',
-  '2012': '0805', '3216': '1206', '3225': '1210', '5025': '2010', '6332': '2512',
+  '2012': '0805', '3216': '1206', '3225': '1210', '4532': '1812', '5025': '2010', '6332': '2512',
 };
 
 // Nominal top views, in mm. Terminal width is transverse to the lead span.
@@ -17,6 +17,8 @@ const ic = (length, width, span, pitch, pins, options) =>
   ({ kind: 'ic', length, width, span, pitch, pins, ...options });
 
 export const packages = {
+  // F1812 body outline from the Taishan Pi PCB, excluding solder lands.
+  F1812: { kind: 'fuse', length: 4.55, width: 3.24, pitch: 3.707 },
   CD54: { kind: 'inductor', length: 5, width: 5 },
   // ESD5451N Rev 1.7, p. 5. Two underside contacts along the long axis.
   DFN10062L: {
@@ -50,6 +52,10 @@ export const packages = {
   SOIC16: ic(9.9, 3.9, 6, 1.27, 16),
   SOT223: ic(6.5, 3.5, 7, 2.3, 4, { tab: true }),
   SOT23: ic(2.9, 1.6, 2.8, 0.95, 3, { offset: 90 }),
+  SOT5233: ic(1.6, 0.8, 1.6, 1, 3),
+  DFN251010: ic(2.5, 1, 0, 0.5, 10, { leadless: true }),
+  DFN16102L: { kind: 'diode', leadless: true, length: 1.6, width: 1,
+    pins: 2, pitch: 1.1, terminal: 0.9, depth: 0.5 },
   SOT323: ic(2, 1.25, 2.1, 0.65, 3),
   SOT353: ic(2, 1.25, 2.1, 0.65, 5),
   SOT363: ic(2, 1.25, 2.1, 0.65, 6),
@@ -61,6 +67,7 @@ const aliases = {
   DFN10062LRD: 'DFN10062L', // ESD5341N-ES, body and inset contacts only
   DO214AC: 'SMA', DO214AA: 'SMB', DO214AB: 'SMC',
   SC76: 'SOD323', SC90: 'SOD323F', SC79: 'SOD523',
+  SOT3233: 'SOT323',
   SC703: 'SOT323', SC705: 'SOT353', SC706: 'SOT363',
 };
 
@@ -69,12 +76,13 @@ export function lookupPackage(family) {
   if (packages[key]) return packages[key];
   const sot = key.match(/^SOT23([356])$/);
   if (sot) return { ...packages.SOT23, pins: Number(sot[1]) };
-  const metric = key.match(/^(\d+)METRIC$/);
-  const chip = chips[metric ? metricChips[metric[1]] : key];
+  const chipKey = key.replace(/^F(?=\d)/, '');
+  const metric = chipKey.match(/^(\d+)METRIC$/);
+  const chip = chips[metric ? metricChips[metric[1]] : chipKey];
   if (chip) return { kind: 'chip', length: chip[0], width: chip[1] };
 }
 
-// Straight through-hole headers. Approximate the housing as one pitch per pin.
+// Straight headers. Approximate the housing as one pitch per pin.
 function header(rows, columns, pitch, offset = 0, socket = false) {
   const pins = rows * columns;
   if (!pins || pins > 256 || pitch < 0.5 || pitch > 5.08) return;
@@ -90,6 +98,14 @@ export function lookupHeader(name) {
 
   const hdr = name.match(/^HDR-TH_(\d+)P-P(\d+(?:\.\d+)?)-V(?:-([MF]))?$/);
   if (hdr) return header(1, Number(hdr[1]), Number(hdr[2]), 0, hdr[3] === 'F');
+
+  // This 2.54 mm series has a 7.4 mm lead span, but the lands span 8.4 mm.
+  const smd = name.match(/^HDR-SMD_(\d+)P-P2\.54-V-M-R2-C(\d+)-S7\.4$/);
+  if (smd) {
+    const grid = header(2, Number(smd[2]), 2.54);
+    if (!grid || grid.pins !== Number(smd[1])) return;
+    return { ...grid, width: 5, extentY: 8.4, padW: 1.27, padH: 2.8 };
+  }
 
   // KiCad numbers the pins along local Y.
   const ki = name.match(/^PIN(HEADER|SOCKET)_0?([12])X(\d+)_P(\d+(?:\.\d+)?)MM_VERTICAL$/);
@@ -186,7 +202,7 @@ function flex(length, width, pins, pitch, { bodyY, padY, padW, padH, tabX, tabY,
   const top = Math.min(bodyY - width / 2, Math.min(padY, otherY) - padH / 2, tabY - tabH / 2);
   const bottom = Math.max(bodyY + width / 2, Math.max(padY, otherY) + padH / 2, tabY + tabH / 2);
   return {
-    kind: 'flex', length, width, pins, pitch, bodyY, padY, padW, padH, tabX, tabY, tabW, tabH, staggered,
+    kind: 'flex', mirrorBottom: true, length, width, pins, pitch, bodyY, padY, padW, padH, tabX, tabY, tabW, tabH, staggered,
     extentX: Math.max(length, 2 * tabX + tabW), extentY: bottom - top, centerY: (top + bottom) / 2,
   };
 }
@@ -210,6 +226,48 @@ const layouts = {
     bodyY: 0, padY: 1.2, padW: 0.4, padH: 1.4, staggered: true,
     tabX: 9, tabY: 0, tabW: 2, tabH: 2.4,
   }),
+  'D0402-BI': { ...diode(1, 0.5, 1.6, 0.6), pins: 2, padW: 0.6, extentY: 0.6 },
+  'L1008': { kind: 'inductor', length: 2.5, width: 2, pins: 2 },
+  'MLP-14_L2.5-W2.5-P0.50-BL-EP': ic(2.5, 2.5, 0, 0.5, 14, {
+    quad: true, leadless: true, sidePins: [3, 4, 3, 4],
+  }),
+  'SMD_BD4.4-L4.4-D2.8': {
+    kind: 'nut', round: true, length: 4.4, width: 4.4, extentX: 4.6, extentY: 4.6,
+  },
+  'PCI-SMD_52P-P0.80_1759547-1': {
+    kind: 'miniPci', length: 29.9, width: 8.2, pins: 52, pitch: 0.8,
+    extentX: 31.6, extentY: 10.2, mirrorBottom: true,
+  },
+  'TF-SMD_MCS-204': {
+    kind: 'cardSlot', length: 13, width: 18.3, pins: 25,
+    extentX: 15.15, centerY: -0.1, mirrorBottom: true,
+  },
+  'CONN-SMD_2P-P1.00_MEGASTAR_ZX-SH1.0-2PLT': {
+    kind: 'shSocket', length: 4.35, width: 3.05, pins: 2, pitch: 1,
+    extentX: 4.4, extentY: 4.15, centerY: -0.15, mirrorBottom: true,
+  },
+  'LED0402-RD': {
+    kind: 'led', length: 1, width: 0.5, pins: 2, pitch: 1.076,
+    extentX: 1.712, extentY: 0.54,
+  },
+  'MIC-TH_BD4.0-P1.40-D0.4-L-FD': {
+    kind: 'microphone', length: 4, width: 4, round: true, pins: 2,
+    pitch: 1.4, drill: 0.7, centerY: -0.55,
+  },
+  'AUDIO-SMD_PJ-393': {
+    kind: 'audioJack', length: 6, width: 14.5, pins: 7,
+    extentX: 9.4, centerY: 0.75,
+  },
+  // The actuator reaches +2.2 mm and the rear pads reach -1.9 mm in SVG.
+  'TS-1084-AR03526': {
+    kind: 'sideSwitch', length: 4.5, width: 2.6, pins: 4,
+    extentX: 5.1, extentY: 4.1, centerY: 0.15,
+  },
+  // BWIPX: the CPL origin lies halfway between pad 1 and the coaxial axis.
+  'BWIPX-1-001E': {
+    kind: 'coax', length: 2.6, width: 2.6, pins: 3,
+    extentX: 3.35, extentY: 4, centerX: 0.3875,
+  },
   'HC-1.25-2PLT': {
     kind: 'wire', length: 7.3, width: 3.42, extentX: 8.15, extentY: 4.82,
     centerY: 0.22, pins: 2, pitch: 1.25,
@@ -217,7 +275,10 @@ const layouts = {
 };
 
 export function lookupLayout(name) {
+  if (/^LED0402-RD_\d+$/.test(name)) return layouts['LED0402-RD'];
   if (name === 'CONN-SMD-30P_AFC11-S30ICA-00') return layouts['AFC11-S30ICA-00'];
+  if (name === 'SW-SMD_TS-1084-AR03526') return layouts['TS-1084-AR03526'];
+  if (name === 'IPEX-SMD_BWIPX-1-001E') return layouts['BWIPX-1-001E'];
   if (name === 'CONN-SMD_HC-1.25-2PLT') return layouts['HC-1.25-2PLT'];
   return layouts[name];
 }
