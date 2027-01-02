@@ -617,8 +617,9 @@ tbody tr:hover {
 tr.picked td:first-child {
   box-shadow: inset 3px 0 var(--accent);
 }
-tr.picked {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+tr.picked,
+tbody tr.picked:hover {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
 }
 footer {
   border-width: 1px 0 0;
